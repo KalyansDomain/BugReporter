@@ -28,6 +28,7 @@ The page detects which one it is in; no code changes needed.
 
 - Contributors (QA) can report, edit their own reports, add notes and change status.
 - Only Editors/Owner can change the project setup and delete bugs.
+- Trust model: the database rules work per path and level, not per field or per author. So anyone who can write `bugs` (every Contributor) is trusted not to edit or delete other people's bugs or rewrite the activity log. The page only offers those actions to the reporter or an admin, but it cannot enforce that. `meta/project` is protected on the server (admin only). Share it only with your own QA team.
 - Share with QA as **Contributor**. People outside your organization get read-only access unless invited by email as **Editor**.
 
 ## Set up for a new project

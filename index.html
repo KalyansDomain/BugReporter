@@ -336,7 +336,8 @@ const fullDate = iso => iso ? new Date(iso).toLocaleString(undefined,{dateStyle:
 const code = b => `${S.project.prefix||'BUG'}-${String(b.no||0).padStart(3,'0')}`;
 const safeUrl = u => (typeof u==='string' && /^https:\/\//i.test(u)) ? u : null;
 const blobUrl = id => (typeof id==='string' && /^[A-Za-z0-9_-]+$/.test(id)) ? '/_blob/'+id : null;
-function shotSrc(s){ if(!s) return null; if(s.data && /^data:image\//.test(s.data)) return s.data; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
+const RASTER=/^image\/(png|jpe?g|gif|webp)$/i;
+function shotSrc(s){ if(!s) return null; if(s.data) return /^data:image\/(png|jpe?g|gif|webp);/i.test(s.data) ? s.data : null; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
 function nameOf(uid){ if(!uid) return 'Someone'; if(uid==='claude') return 'Claude (dev)'; if(uid==='local') return 'You'; if(uid===S.me) return (S.names[uid]||'You'); return S.names[uid]||'Someone'; }
 function toast(msg){
   const t=el('div',{class:'toast',role:'status',text:msg}); $('#toasts').append(t);
@@ -721,14 +722,14 @@ function openForm(editId){
 
   const shotsBox=el('div',{class:'shots'});
   const canUpload = !!assetsApi || S.mode==='local';
-  const fileIn=el('input',{type:'file',accept:'image/*',multiple:true,hidden:true,id:'fFiles'});
+  const fileIn=el('input',{type:'file',accept:'image/png,image/jpeg,image/gif,image/webp',multiple:true,hidden:true,id:'fFiles'});
   const drop=el('div',{class:'drop',tabindex:'0',role:'button'}, canUpload?'Drop screenshots here, paste them, or click to choose':'Screenshots can\'t be uploaded from this view. Describe the screen in the steps instead.');
   const renderShots=()=>{ shotsBox.replaceChildren(...v.shots.map((s,i)=>{ const u=shotSrc(s); return el('div',{class:'th'}, u?el('img',{src:u,alt:'Screenshot'}):null, el('button',{type:'button',class:'x','aria-label':'Remove screenshot',onclick:()=>{v.shots.splice(i,1);renderShots();saveDraft();}},'×')); })); };
   let uploading=0;
   async function addFiles(files){
     if(!canUpload) return;
     for(const file of files){
-      if(!file.type.startsWith('image/')) { toast('Only images can be attached'); continue; }
+      if(!RASTER.test(file.type)) { toast('Attach PNG, JPEG, GIF or WebP screenshots only'); continue; }
       if(S.mode==='local'){
         if(file.size>900000){ toast('Image too large for standalone mode (900 KB max)'); continue; }
         const data=await new Promise(r=>{const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(file);});
@@ -758,7 +759,7 @@ function openForm(editId){
     el('div',{class:'two'},f('fBuild','Build / version',build),f('fLogin','Tested as',login)),
     el('div',{class:'field'},el('span',{class:'lab'},'Screenshots'),drop,fileIn,shotsBox),
     errBox);
-  form.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.files||[])].filter(x=>x.type.startsWith('image/')); if(fs.length){ e.preventDefault(); addFiles(fs);} });
+  form.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.files||[])].filter(x=>RASTER.test(x.type)); if(fs.length){ e.preventDefault(); addFiles(fs);} });
   let dt=null;
   function saveDraft(){ if(editing) return; clearTimeout(dt); dt=setTimeout(()=>store.set(DRAFT_KEY(),collect()),300); }
   form.addEventListener('input',saveDraft);
@@ -828,7 +829,7 @@ function openSettings(){
 /* ---------- export ---------- */
 async function exportCsv(){
   const cols=['ID','Title','Module','Where','Severity','Status','Reported by','Reported','Updated','Build','Tested as','Steps','Expected','Actual','Last note'];
-  const q=v=>{ v=v==null?'':String(v); if(/^[=+\-@]/.test(v)) v="'"+v; return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const q=v=>{ v=v==null?'':String(v); if(/^\s*[=+\-@\t\r]/.test(v)) v="'"+v; return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
   const rows=[...S.bugs.values()].sort((a,b)=>(a.no||0)-(b.no||0)).map(b=>{ const last=[...(b.log||[])].reverse().find(l=>l.text); return [code(b),b.title,b.module,b.platform,(SV[b.severity]||{}).label,(ST[b.status]||{}).label,nameOf(b.reporterId),b.createdAt,b.updatedAt,b.build,b.login,b.steps,b.expected,b.actual,last&&last.text].map(q).join(','); });
   const csv=[cols.join(','),...rows].join('\n');
   const filename=`${S.project.prefix.toLowerCase()}-bugs-${new Date().toISOString().slice(0,10)}.csv`;
