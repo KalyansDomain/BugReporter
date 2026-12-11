@@ -1,0 +1,862 @@
+<title>Bug Reporter</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<style>
+/* Layout: sticky header + status strip, then a two-column desk (module index | bug ledger); detail and form slide in as one right-hand panel. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --sunk:#eef1f5; --ink:#18212c; --muted:#5d6878; --faint:#8a94a3; --line:#dde2e9;
+  --accent:#2347a8; --accent-ink:#ffffff; --accent-soft:#e6ecfa; --focus:#2347a8;
+  --crit:#c42b2b; --high:#d0661a; --med:#b98a0b; --low:#6b7787;
+  --s-new:#2f5fd0; --s-progress:#7445c4; --s-reopened:#c42b5a; --s-retest:#0f8a87; --s-closed:#2c8a45; --s-notbug:#7b8493;
+  --shadow:0 18px 50px -18px rgba(18,30,52,.35); --overlay:rgba(18,26,38,.28);
+  --f-display:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  --f-body:"IBM Plex Sans",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:8px; --ease:cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141a; --surface:#161d26; --sunk:#121820; --ink:#e5eaf0; --muted:#9aa6b6; --faint:#6f7b8c; --line:#263140;
+  --accent:#86a2f3; --accent-ink:#0f141a; --accent-soft:#1c2740; --focus:#86a2f3;
+  --crit:#f06a6a; --high:#f0964e; --med:#e2b743; --low:#97a2b2;
+  --s-new:#7d9ff0; --s-progress:#ab8af0; --s-reopened:#f07aa0; --s-retest:#4fc7c2; --s-closed:#62c47a; --s-notbug:#97a0ad;
+  --shadow:0 18px 50px -18px rgba(0,0,0,.7); --overlay:rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141a; --surface:#161d26; --sunk:#121820; --ink:#e5eaf0; --muted:#9aa6b6; --faint:#6f7b8c; --line:#263140;
+  --accent:#86a2f3; --accent-ink:#0f141a; --accent-soft:#1c2740; --focus:#86a2f3;
+  --crit:#f06a6a; --high:#f0964e; --med:#e2b743; --low:#97a2b2;
+  --s-new:#7d9ff0; --s-progress:#ab8af0; --s-reopened:#f07aa0; --s-retest:#4fc7c2; --s-closed:#62c47a; --s-notbug:#97a0ad;
+  --shadow:0 18px 50px -18px rgba(0,0,0,.7); --overlay:rgba(0,0,0,.5); color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--surface)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1380px;margin:0 auto}
+
+/* header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+claude-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 260px}
+.mark{width:30px;height:30px;border-radius:7px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none}
+.brand h1{margin:0;font:600 19px/1.2 var(--f-display);letter-spacing:-.01em;text-wrap:balance}
+.brand .sub{color:var(--muted);font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap}
+.brand .sub a{color:var(--accent);text-decoration:none}
+.brand .sub a:hover{text-decoration:underline}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:7px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:500;font-size:13.5px;transition:background .15s,border-color .15s,transform .12s var(--ease),box-shadow .15s;white-space:nowrap}
+.btn:hover{background:var(--sunk);border-color:color-mix(in srgb,var(--line) 60%,var(--muted))}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink));box-shadow:0 6px 16px -8px var(--accent)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--sunk)}
+.btn.danger{color:var(--crit)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn svg{width:15px;height:15px}
+
+/* status strip */
+.strip{display:flex;gap:6px;padding-block:10px 12px;overflow-x:auto;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.stat{flex:1 0 auto;min-width:112px;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);cursor:pointer;text-align:left;transition:border-color .15s,background .15s,transform .15s var(--ease)}
+.stat:hover{transform:translateY(-1px)}
+.stat[aria-pressed="true"]{border-color:var(--c,var(--accent));background:color-mix(in srgb,var(--c,var(--accent)) 9%,var(--surface))}
+.stat .n{font:600 22px/1.1 var(--f-mono);font-variant-numeric:tabular-nums;color:var(--c,var(--ink))}
+.stat .l{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}
+.stat .l i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--ink))}
+.bar{display:flex;height:4px;border-radius:2px;overflow:hidden;background:var(--sunk);margin-bottom:12px}
+.bar span{transition:flex-grow .6s var(--ease)}
+
+/* desk */
+.desk{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;padding-block:18px 60px}
+.side{display:flex;flex-direction:column;gap:18px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 150px);align-self:start;max-height:calc(100vh - 170px);overflow:auto;padding-right:4px}
+.search{position:relative}
+.search input{width:100%;height:36px;padding:0 10px 0 32px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+.search svg{position:absolute;left:10px;top:10px;width:16px;height:16px;color:var(--faint)}
+.grp h3{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.mods{display:flex;flex-direction:column;gap:1px}
+.mod{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 9px;border-radius:6px;border:0;background:transparent;cursor:pointer;text-align:left;color:var(--muted);transition:background .12s,color .12s}
+.mod:hover{background:var(--sunk);color:var(--ink)}
+.mod[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:500}
+.mod .c{font:12px var(--f-mono);color:var(--faint);min-width:18px;text-align:right}
+.mod .c b{color:var(--crit);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--muted))}
+.chip[aria-pressed="true"]{border-color:var(--c,var(--accent));background:color-mix(in srgb,var(--c,var(--accent)) 12%,var(--surface))}
+
+.ledger{min-width:0;display:flex;flex-direction:column;gap:10px}
+.ledger-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ledger-head h2{margin:0;font:600 16px var(--f-display)}
+.ledger-head .meta{color:var(--muted);font-size:12.5px}
+select.sel{height:32px;border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:0 8px}
+.mobile-filters{display:none;gap:8px;flex-wrap:wrap}
+
+.list{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.row{display:grid;grid-template-columns:86px minmax(0,1fr) 92px 128px 74px;gap:12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;position:relative;transition:background .15s;animation:rise .35s var(--ease) both;animation-delay:calc(var(--i,0) * 22ms)}
+.row:last-child{border-bottom:0}
+.row:hover{background:var(--sunk)}
+.row::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--sev,transparent);opacity:.9}
+.row.sel{background:var(--accent-soft)}
+.row.flash{animation:flash 1.4s var(--ease)}
+.row .id{font:500 12.5px var(--f-mono);color:var(--muted)}
+.row .t{min-width:0}
+.row .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t span{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .age{color:var(--faint);font-size:12px;text-align:right}
+.pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:500;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent);transition:background .3s,color .3s}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.sev{font-size:12px;font-weight:500;color:var(--c);display:inline-flex;align-items:center;gap:6px}
+.sev i{display:inline-flex;gap:2px}
+.sev i u{width:3px;height:10px;border-radius:1px;background:var(--c);opacity:.25}
+.sev i u.on{opacity:1}
+
+.empty{padding:46px 20px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
+.empty h3{margin:0;color:var(--ink);font:600 17px var(--f-display)}
+.empty p{margin:0;max-width:44ch}
+.notice{padding:9px 12px;border-radius:8px;background:var(--accent-soft);color:var(--ink);font-size:13px;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line))}
+.notice.warn{background:color-mix(in srgb,var(--high) 12%,var(--surface));border-color:color-mix(in srgb,var(--high) 35%,var(--line))}
+
+/* panel */
+.scrim{position:fixed;inset:0;background:var(--overlay);opacity:0;pointer-events:none;transition:opacity .25s;z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:var(--surface);z-index:50;box-shadow:var(--shadow);transform:translateX(104%);transition:transform .34s var(--ease);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.panel.on{transform:none}
+.p-head{display:flex;align-items:flex-start;gap:10px;padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+.p-head .ttl{flex:1;min-width:0}
+.p-head .kicker{font:500 12px var(--f-mono);}
+.p-head .kicker .pill,.p-head .kicker .sev{font-family:var(--f-body)}
+.p-head .kicker{color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.p-head h2{margin:4px 0 0;font:600 19px/1.3 var(--f-display);text-wrap:balance;overflow-wrap:anywhere}
+.p-body{flex:1;overflow:auto;padding:18px 20px 28px;display:flex;flex-direction:column;gap:18px}
+.p-foot{border-top:1px solid var(--line);padding:12px 20px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;background:var(--surface)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 16px;padding:12px 14px;background:var(--sunk);border-radius:var(--r)}
+.facts div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.facts dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.sect h4{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.sect p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.sect p.none{color:var(--faint);font-style:italic}
+.ea{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ea>div{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.ea>div.exp{border-left:3px solid var(--s-closed)}
+.ea>div.act{border-left:3px solid var(--crit)}
+.shots{display:flex;gap:8px;flex-wrap:wrap}
+.shots a,.shots .th{width:104px;height:78px;border-radius:6px;overflow:hidden;border:1px solid var(--line);display:block;position:relative;background:var(--sunk)}
+.shots img{width:100%;height:100%;object-fit:cover;transition:transform .3s var(--ease)}
+.shots a:hover img{transform:scale(1.05)}
+.shots .x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:12px;line-height:20px}
+.statusbar{display:flex;flex-wrap:wrap;gap:6px}
+.statusbar button{height:30px;padding:0 11px;border-radius:15px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
+.statusbar button i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.statusbar button:hover{border-color:var(--c)}
+.statusbar button[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:var(--surface);font-weight:500}
+.statusbar button[aria-pressed="true"] i{background:var(--surface)}
+.timeline{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.timeline li{display:grid;grid-template-columns:18px 1fr;gap:10px;padding-bottom:14px;position:relative}
+.timeline li::before{content:"";position:absolute;left:8px;top:16px;bottom:0;width:1px;background:var(--line)}
+.timeline li:last-child::before{display:none}
+.timeline .dot{width:11px;height:11px;border-radius:50%;margin:5px 0 0 3px;background:var(--surface);border:2px solid var(--c,var(--faint))}
+.timeline .who{font-size:12.5px;color:var(--muted)}
+.timeline .who b{color:var(--ink);font-weight:500}
+.timeline .who.claude b{color:var(--accent)}
+.timeline .txt{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+.composer{display:flex;flex-direction:column;gap:8px}
+
+/* form */
+.form{display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label,.field .lab{font-size:12.5px;font-weight:500;color:var(--muted)}
+.field label em{color:var(--crit);font-style:normal}
+.field input,.field select,.field textarea{width:100%;border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:8px 10px;transition:border-color .15s,box-shadow .15s}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field textarea{resize:vertical;min-height:84px}
+.field .hint{font-size:12px;color:var(--faint)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{flex:1;height:34px;border:0;background:var(--surface);cursor:pointer;font-size:13px;border-right:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,color .15s}
+.seg button:last-child{border-right:0}
+.seg button i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--c,var(--accent)) 14%,var(--surface));color:var(--c,var(--accent));font-weight:600}
+.drop{border:1.5px dashed var(--line);border-radius:var(--r);padding:14px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.err{color:var(--crit);font-size:12.5px}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--crit) 10%,var(--surface));font-size:13px}
+
+/* toast */
+.toasts{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:60;align-items:center;pointer-events:none;width:max-content;max-width:calc(100% - 32px)}
+.toast{background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:13.5px;box-shadow:var(--shadow);animation:toastIn .3s var(--ease) both}
+.toast.out{animation:toastOut .25s ease both}
+
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes flash{0%{background:color-mix(in srgb,var(--accent) 22%,var(--surface))}100%{background:transparent}}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateY(8px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spinner{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+
+@media (max-width:900px){
+  .desk{grid-template-columns:1fr}
+  .side{display:none}
+  .mobile-filters{display:flex}
+  .row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t st" "id sv";row-gap:4px}
+  .row .t{grid-area:t}.row .id{grid-area:id}.row .svc{grid-area:sv;justify-self:end}.row .stc{grid-area:st;justify-self:end}.row .age{display:none}
+  .two,.ea{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<div class="top">
+  <div class="wrap">
+    <claude-header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3l1.5 2.5M16 3l-1.5 2.5"/><rect x="7" y="6" width="10" height="14" rx="5"/><path d="M3 11h4M17 11h4M3 17h4M17 17h4M12 10v8"/></svg></div>
+        <div style="min-width:0">
+          <h1 id="projName">Bug Reporter</h1>
+          <div class="sub" id="projLinks"></div>
+        </div>
+      </div>
+      <div class="tools">
+        <button class="btn ghost" id="btnExport" hidden title="Download all bugs as a CSV file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</button>
+        <button class="btn ghost" id="btnSettings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Project</button>
+        <button class="btn primary" id="btnNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Report a bug</button>
+      </div>
+    </claude-header>
+    <div class="strip" id="strip" role="group" aria-label="Filter by status"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</div>
+
+<main class="wrap desk">
+  <aside class="side" aria-label="Filters">
+    <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search title, steps, ID" aria-label="Search bugs"></div>
+    <div class="grp"><h3>Severity</h3><div class="chips" id="sevChips"></div></div>
+    <div class="grp"><h3>Show</h3><div class="chips" id="whoChips"></div></div>
+    <div id="modGroups"></div>
+  </aside>
+
+  <section class="ledger">
+    <div id="notices"></div>
+    <div class="mobile-filters">
+      <input id="qm" type="search" class="sel" placeholder="Search" aria-label="Search bugs" style="flex:1 1 160px;padding:0 10px">
+      <select id="modm" class="sel" aria-label="Module"></select>
+      <select id="sevm" class="sel" aria-label="Severity"></select>
+    </div>
+    <div class="ledger-head">
+      <div><h2 id="listTitle">All modules</h2><div class="meta" id="listMeta"></div></div>
+      <select id="sort" class="sel" aria-label="Sort">
+        <option value="updated">Recently updated</option>
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="severity">Severity</option>
+      </select>
+    </div>
+    <div class="list" id="list" aria-live="polite">
+      <div class="empty"><div class="spinner"></div><p>Loading reported bugs…</p></div>
+    </div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="pTitle" hidden>
+  <div class="p-head">
+    <div class="ttl"><div class="kicker" id="pKicker"></div><h2 id="pTitle"></h2></div>
+    <button class="btn ghost" id="pClose" aria-label="Close panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="p-body" id="pBody"></div>
+  <div class="p-foot" id="pFoot"></div>
+</aside>
+<div class="toasts" id="toasts"></div>
+
+<script>
+(() => {
+'use strict';
+/* ---------- vocab ---------- */
+const STATUSES = [
+  {k:'new',      label:'New',             c:'--s-new',      open:true},
+  {k:'progress', label:'In progress',     c:'--s-progress', open:true},
+  {k:'reopened', label:'Reopened',        c:'--s-reopened', open:true},
+  {k:'retest',   label:'Ready to retest', c:'--s-retest',   open:false},
+  {k:'closed',   label:'Closed',          c:'--s-closed',   open:false},
+  {k:'notbug',   label:'Not a bug',       c:'--s-notbug',   open:false},
+];
+const SEVS = [
+  {k:'critical',label:'Critical',c:'--crit',w:4,hint:'Blocks work, data loss, crash'},
+  {k:'high',    label:'High',    c:'--high',w:3,hint:'Main flow wrong, no workaround'},
+  {k:'medium',  label:'Medium',  c:'--med', w:2,hint:'Wrong, but there is a workaround'},
+  {k:'low',     label:'Low',     c:'--low', w:1,hint:'Cosmetic, text, layout'},
+];
+const PLATFORMS = ['Web portal','Mobile app','Both','API / Integration'];
+const ST = Object.fromEntries(STATUSES.map(s=>[s.k,s]));
+const SV = Object.fromEntries(SEVS.map(s=>[s.k,s]));
+const DEFAULT_PROJECT = {name:'Bug Reporter', prefix:'BUG', modules:[{group:'General',name:'General'}], links:[]};
+
+/* ---------- state ---------- */
+const S = {
+  project: DEFAULT_PROJECT, projectLoaded:false,
+  bugs: new Map(), loaded:false,
+  me:null, canWrite:true, canAdmin:false, mode:'connecting',
+  filter:{status:'open', module:'', sev:'', who:'all', q:''}, sort:'updated',
+  openId:null, panelMode:null, names:{},
+};
+let api = null;        // storage adapter
+let userApi = null, assetsApi = null, downloadsApi = null;
+const rowEls = new Map();
+let firstPaint = true;
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const el = (tag, attrs={}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) {
+    if (v==null || v===false) continue;
+    if (k==='class') n.className=v; else if (k==='text') n.textContent=v;
+    else if (k==='style') n.setAttribute('style',v);
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2),v);
+    else n.setAttribute(k, v===true?'':v);
+  }
+  for (const k of kids.flat()) if (k!=null && k!==false) n.append(k.nodeType?k:document.createTextNode(String(k)));
+  return n;
+};
+const cvar = c => `var(${c})`;
+const store = { get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}} };
+const newId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const nowIso = () => new Date().toISOString();
+function ago(iso){
+  if(!iso) return ''; const d=(Date.now()-new Date(iso).getTime())/1000;
+  if(d<60) return 'just now'; if(d<3600) return Math.floor(d/60)+'m ago'; if(d<86400) return Math.floor(d/3600)+'h ago';
+  if(d<86400*7) return Math.floor(d/86400)+'d ago';
+  return new Date(iso).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+}
+const fullDate = iso => iso ? new Date(iso).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) : '';
+const code = b => `${S.project.prefix||'BUG'}-${String(b.no||0).padStart(3,'0')}`;
+const safeUrl = u => (typeof u==='string' && /^https:\/\//i.test(u)) ? u : null;
+const blobUrl = id => (typeof id==='string' && /^[A-Za-z0-9_-]+$/.test(id)) ? '/_blob/'+id : null;
+function shotSrc(s){ if(!s) return null; if(s.data && /^data:image\//.test(s.data)) return s.data; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
+function nameOf(uid){ if(!uid) return 'Someone'; if(uid==='claude') return 'Claude (dev)'; if(uid==='local') return 'You'; if(uid===S.me) return (S.names[uid]||'You'); return S.names[uid]||'Someone'; }
+function toast(msg){
+  const t=el('div',{class:'toast',role:'status',text:msg}); $('#toasts').append(t);
+  setTimeout(()=>{t.classList.add('out'); setTimeout(()=>t.remove(),260)},2600);
+}
+function svgSev(k){ const s=SV[k]||SV.low; const i=el('i'); for(let n=1;n<=4;n++) i.append(el('u',{class:n<=s.w?'on':null})); return i; }
+const statusPill = k => { const s=ST[k]||ST.new; return el('span',{class:'pill',style:`--c:${cvar(s.c)}`},el('i'),s.label); };
+const sevTag = k => { const s=SV[k]||SV.low; return el('span',{class:'sev',style:`--c:${cvar(s.c)}`},svgSev(k),s.label); };
+
+/* ---------- storage adapters ---------- */
+function localAdapter(){
+  const KEY = 'bugreporter:' + (location.pathname||'/');
+  const read = () => store.get(KEY) || {project:null,bugs:{}};
+  let subs = [];
+  const emit = () => { const d=read(); subs.forEach(f=>f(d)); };
+  window.addEventListener('storage', e=>{ if(e.key===KEY) emit(); });
+  return {
+    kind:'local',
+    start(onProject,onBugs){ subs.push(d=>{onProject(d.project, false); onBugs(Object.entries(d.bugs).map(([id,b])=>({id,data:b})), false);}); emit(); },
+    async createBug(id,data){ const d=read(); d.bugs[id]=data; store.set(KEY,d); emit(); },
+    async patchBug(id,patch){ const d=read(); if(!d.bugs[id]) throw new Error('missing'); d.bugs[id]={...d.bugs[id],...patch}; store.set(KEY,d); emit(); },
+    async deleteBug(id){ const d=read(); delete d.bugs[id]; store.set(KEY,d); emit(); },
+    async saveProject(p){ const d=read(); d.project=p; store.set(KEY,d); emit(); },
+  };
+}
+function dbAdapter(db){
+  return {
+    kind:'db',
+    start(onProject,onBugs,onError){
+      db.doc('meta/project').onSnapshot(s=>onProject(s.exists?s.data():null, s.metadata.fromCache), e=>onError(e));
+      db.collection('bugs').onSnapshot(s=>onBugs(s.docs.map(d=>({id:d.id,data:d.data()})), s.metadata.fromCache, s.docChanges()), e=>onError(e));
+    },
+    async createBug(id,data){ await withRetry(()=>db.collection('bugs').doc(id).set(data)); },
+    async patchBug(id,patch){ await withRetry(()=>db.doc('bugs/'+id).update(patch)); },
+    async deleteBug(id){ await withRetry(()=>db.doc('bugs/'+id).delete()); },
+    async saveProject(p){ await withRetry(()=>db.doc('meta/project').set(p)); },
+  };
+}
+async function withRetry(fn){
+  try { return await fn(); }
+  catch(e){ if(e && e.code==='unavailable'){ await new Promise(r=>setTimeout(r,600+Math.random()*900)); return fn(); } throw e; }
+}
+function writeError(e){
+  const c = e && e.code;
+  if(c==='invalid_argument'){ S.canWrite=false; renderNotices(); return 'You have view-only access, so this was not saved. Ask the owner to add you as a contributor.'; }
+  if(c==='quota_exceeded') return 'The tracker is full. Ask the owner to clear closed bugs.';
+  if(c==='resource_exhausted') return 'Too many saves at once. Wait a few seconds and try again.';
+  return 'Could not save. Check your connection and try again.';
+}
+
+/* ---------- boot ---------- */
+async function boot(){
+  bindStatic(); renderAll();
+  const C = window.claude;
+  if(!C || typeof C.use!=='function'){ startWith(localAdapter()); S.me='local'; S.canAdmin=true; S.mode='local'; renderAll(); return; }
+  const loadTimer = setTimeout(()=>{ if(!S.loaded){ S.mode='slow'; renderNotices(); } },10000);
+  const [db,u,as,dl] = await Promise.all(['db','user','assets','downloads'].map(n=>C.use(n).catch(()=>null)));
+  userApi=u; assetsApi=as; downloadsApi=dl;
+  if(u){
+    try{ S.me = await u.id(); }catch{}
+    try{ S.canAdmin = !!(await u.canEdit()); }catch{}
+    try{ const w = await u.can('data.write'); S.canWrite = (w===null||w===undefined) ? true : !!w; }catch{}
+  }
+  if(!db){ clearTimeout(loadTimer); S.mode='nodb'; S.canWrite=false; S.loaded=true; renderAll(); return; }
+  S.mode='db';
+  startWith(dbAdapter(db), ()=>clearTimeout(loadTimer));
+  renderAll();
+}
+function startWith(adapter, onFirst){
+  api = adapter;
+  api.start(
+    (p,fromCache)=>{ S.project = normProject(p); S.projectLoaded = S.projectLoaded || !fromCache || api.kind==='local'; renderHeader(); renderSide(); renderList(); if(S.panelMode==='detail') renderPanel(); },
+    (rows,fromCache,changes)=>{
+      const prev = new Set(S.bugs.keys());
+      const changed = new Set();
+      if(changes){ for(const ch of changes) if(ch.type==='modified') changed.add(ch.doc.id); }
+      S.bugs = new Map(rows.map(r=>[r.id, r.data]));
+      if(!fromCache || api.kind==='local'){ if(!S.loaded && S.mode==='slow') S.mode='db'; S.loaded=true; onFirst && onFirst(); }
+      else if(rows.length) S.loaded=true;
+      renderAll(changed);
+      resolveNames();
+      if(!prev.size && location.hash) openFromHash();
+    },
+    e=>{ S.mode = (e && e.code==='revoked') ? 'revoked' : 'error'; S.loaded=true; renderAll(); }
+  );
+}
+function normProject(p){
+  if(!p) return DEFAULT_PROJECT;
+  const mods = Array.isArray(p.modules) ? p.modules.filter(m=>m&&m.name).map(m=>({group:String(m.group||'General'),name:String(m.name)})) : [];
+  const links = Array.isArray(p.links) ? p.links.filter(l=>l&&safeUrl(l.url)).map(l=>({label:String(l.label||l.url),url:l.url})) : [];
+  return {name:String(p.name||'Bug Reporter'), prefix:String(p.prefix||'BUG').replace(/[^A-Za-z0-9]/g,'').slice(0,8)||'BUG', modules:mods.length?mods:DEFAULT_PROJECT.modules, links};
+}
+let nameTimer=null;
+function resolveNames(){
+  if(!userApi || typeof userApi.profiles!=='function') return;
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(async ()=>{
+    const ids = new Set();
+    for(const b of S.bugs.values()){ if(b.reporterId) ids.add(b.reporterId); for(const l of (b.log||[])) if(l.by) ids.add(l.by); }
+    if(S.me) ids.add(S.me);
+    const need = [...ids].filter(i=>i!=='claude' && i!=='local' && !(i in S.names)).slice(0,32);
+    if(!need.length) return;
+    try{ const ps = await userApi.profiles(need); for(const id of need) S.names[id] = (ps && ps[id] && ps[id].name) || ''; renderList(); if(S.panelMode==='detail') renderPanel(); }catch{}
+  },400);
+}
+
+/* ---------- derived ---------- */
+function visibleBugs(){
+  const f=S.filter, q=f.q.trim().toLowerCase();
+  let arr=[...S.bugs.entries()].map(([id,b])=>({id,...b}));
+  arr = arr.filter(b=>{
+    if(f.status==='open' && !(ST[b.status]||ST.new).open) return false;
+    if(f.status!=='open' && f.status!=='all' && b.status!==f.status) return false;
+    if(f.module && b.module!==f.module) return false;
+    if(f.sev && b.severity!==f.sev) return false;
+    if(f.who==='mine' && b.reporterId!==S.me) return false;
+    if(q){ const hay=[code(b),b.title,b.module,b.steps,b.actual,b.expected,b.build].join(' ').toLowerCase(); if(!hay.includes(q)) return false; }
+    return true;
+  });
+  const t = b => new Date(b.updatedAt||b.createdAt||0).getTime();
+  const sorters = {
+    updated:(a,b)=>t(b)-t(a), newest:(a,b)=>(b.no||0)-(a.no||0), oldest:(a,b)=>(a.no||0)-(b.no||0),
+    severity:(a,b)=>((SV[b.severity]||SV.low).w-(SV[a.severity]||SV.low).w)||t(b)-t(a),
+  };
+  return arr.sort(sorters[S.sort]||sorters.updated);
+}
+function counts(){
+  const c={all:0,open:0}; STATUSES.forEach(s=>c[s.k]=0);
+  for(const b of S.bugs.values()){ c.all++; const s=ST[b.status]||ST.new; c[s.k]++; if(s.open) c.open++; }
+  return c;
+}
+
+/* ---------- render ---------- */
+function renderAll(changed){ renderHeader(); renderStrip(); renderSide(); renderNotices(); renderList(changed); if(S.panelMode==='detail') renderPanel(); }
+function renderHeader(){
+  $('#projName').textContent = S.project.name;
+  document.title = S.project.name==='Bug Reporter' ? 'Bug Reporter' : S.project.name + ' Bugs';
+  const L=$('#projLinks'); L.replaceChildren();
+  L.append(el('span',{text: S.bugs.size ? `${counts().open} open of ${S.bugs.size}` : 'Bug tracker'}));
+  for(const l of S.project.links){ const u=safeUrl(l.url); if(u) L.append(el('a',{href:u,target:'_blank',rel:'noopener',text:l.label+' ↗'})); }
+  $('#btnSettings').hidden = !S.canAdmin || !(S.mode==='db'||S.mode==='local');
+  $('#btnExport').hidden = !S.bugs.size;
+  $('#btnNew').disabled = !S.canWrite || !(S.mode==='db'||S.mode==='local'||S.mode==='slow');
+}
+function renderStrip(){
+  const c=counts(); const strip=$('#strip'); strip.replaceChildren();
+  const items=[{k:'open',label:'Open',c:'--accent'},...STATUSES,{k:'all',label:'All',c:'--ink'}];
+  for(const s of items){
+    strip.append(el('button',{class:'stat',style:`--c:${cvar(s.c)}`,'aria-pressed':String(S.filter.status===s.k),onclick:()=>{S.filter.status=s.k; renderAll();}},
+      el('span',{class:'n',text:c[s.k]||0}), el('span',{class:'l'},el('i'),s.label)));
+  }
+  const bar=$('#bar'); bar.replaceChildren();
+  for(const s of STATUSES){ if(c[s.k]) bar.append(el('span',{style:`flex-grow:${c[s.k]};background:${cvar(s.c)}`,title:`${s.label}: ${c[s.k]}`})); }
+}
+function renderSide(){
+  const sev=$('#sevChips'); sev.replaceChildren();
+  for(const s of SEVS) sev.append(el('button',{class:'chip',style:`--c:${cvar(s.c)}`,'aria-pressed':String(S.filter.sev===s.k),onclick:()=>{S.filter.sev=S.filter.sev===s.k?'':s.k; renderAll();}},el('i'),s.label));
+  const who=$('#whoChips'); who.replaceChildren();
+  who.append(el('button',{class:'chip','aria-pressed':String(S.filter.who==='all'),onclick:()=>{S.filter.who='all';renderAll();}},'Everyone\'s'));
+  if(S.me) who.append(el('button',{class:'chip','aria-pressed':String(S.filter.who==='mine'),onclick:()=>{S.filter.who='mine';renderAll();}},'Reported by me'));
+
+  // module counts respect the status filter so the index matches the ledger
+  const per={}, crit={};
+  for(const b of S.bugs.values()){
+    const s=ST[b.status]||ST.new;
+    const inStatus = S.filter.status==='all' || (S.filter.status==='open'?s.open:b.status===S.filter.status);
+    if(!inStatus) continue;
+    per[b.module]=(per[b.module]||0)+1; if(b.severity==='critical'&&s.open) crit[b.module]=(crit[b.module]||0)+1;
+  }
+  const groups={}; for(const m of S.project.modules){ (groups[m.group]=groups[m.group]||[]).push(m.name); }
+  const known=new Set(S.project.modules.map(m=>m.name));
+  const orphan=[...S.bugs.values()].map(b=>b.module).filter(m=>m&&!known.has(m));
+  if(orphan.length) groups['Other']=[...new Set([...(groups['Other']||[]),...orphan])];
+  const box=$('#modGroups'); box.replaceChildren();
+  const total=Object.values(per).reduce((a,b)=>a+b,0);
+  box.append(el('div',{class:'grp'},el('div',{class:'mods'},
+    el('button',{class:'mod','aria-pressed':String(!S.filter.module),onclick:()=>{S.filter.module='';renderAll();}},el('span',{text:'All modules'}),el('span',{class:'c',text:total})))));
+  for(const [g,names] of Object.entries(groups)){
+    const list=el('div',{class:'mods'});
+    for(const n of names){
+      const cnt=el('span',{class:'c'}); if(crit[n]) cnt.append(el('b',{text:'●'}),' '); cnt.append(per[n]?String(per[n]):'–');
+      list.append(el('button',{class:'mod','aria-pressed':String(S.filter.module===n),title:crit[n]?`${crit[n]} critical open`:null,onclick:()=>{S.filter.module=S.filter.module===n?'':n;renderAll();}},el('span',{text:n}),cnt));
+    }
+    box.append(el('div',{class:'grp'},el('h3',{text:g}),list));
+  }
+  // mobile selects
+  const mm=$('#modm'); mm.replaceChildren(el('option',{value:'',text:'All modules'}));
+  for(const [g,names] of Object.entries(groups)){ const og=el('optgroup',{label:g}); names.forEach(n=>og.append(el('option',{value:n,text:n,selected:S.filter.module===n}))); mm.append(og); }
+  const sm=$('#sevm'); sm.replaceChildren(el('option',{value:'',text:'Any severity'}), ...SEVS.map(s=>el('option',{value:s.k,text:s.label,selected:S.filter.sev===s.k})));
+}
+function renderNotices(){
+  const n=$('#notices'); n.replaceChildren();
+  const msg = {
+    slow:['warn','Saved bugs are taking longer than usual to load. The list will fill in by itself once the connection answers.'],
+    nodb:['warn','Sign in to claude.ai to see and report bugs. This page saves bugs to a shared list that needs a signed-in account.'],
+    error:['warn','The bug list stopped updating. Reload the page to reconnect.'],
+    revoked:['warn','Your access to this tracker changed. Reload the page, or ask the owner for access.'],
+    local:['', 'Standalone mode: bugs are saved in this browser only. Publish it as a Claude artifact to share one list with your team.'],
+  }[S.mode];
+  if(msg) n.append(el('div',{class:'notice '+msg[0],text:msg[1]}));
+  else if(S.mode==='db' && !S.canWrite) n.append(el('div',{class:'notice',text:'You can read this tracker. To report bugs, ask the owner to give you Contributor access.'}));
+}
+function renderList(changed){
+  const list=$('#list');
+  const f=S.filter;
+  $('#listTitle').textContent = f.module || 'All modules';
+  const st = f.status==='open'?'open':f.status==='all'?'':(ST[f.status]||{}).label?.toLowerCase();
+  const arr = S.loaded ? visibleBugs() : null;
+  $('#listMeta').textContent = arr ? `${arr.length} ${st?st+' ':''}bug${arr.length===1?'':'s'}${f.sev?' · '+SV[f.sev].label:''}${f.q?` · matching “${f.q}”`:''}` : '';
+  if(!arr){ return; }
+  if(!arr.length){
+    rowEls.clear();
+    const filtered = S.bugs.size>0;
+    list.replaceChildren(el('div',{class:'empty'},
+      el('h3',{text: filtered ? 'Nothing matches these filters' : 'No bugs reported yet'}),
+      el('p',{text: filtered ? 'Try another status, module or severity, or clear the search.' : 'When QA finds a problem, press Report a bug, pick the module, and describe the steps. Each report gets an ID and shows up here for everyone.'}),
+      filtered ? el('button',{class:'btn',onclick:()=>{S.filter={...S.filter,status:'all',module:'',sev:'',who:'all',q:''}; $('#q').value=''; $('#qm').value=''; renderAll();}},'Clear filters')
+               : (S.canWrite && (S.mode==='db'||S.mode==='local') ? el('button',{class:'btn primary',onclick:()=>openForm()},'Report the first bug') : null)));
+    return;
+  }
+  const frag=document.createDocumentFragment(); const seen=new Set();
+  arr.forEach((b,i)=>{
+    let r=rowEls.get(b.id);
+    const sig=JSON.stringify([b.title,b.module,b.platform,b.severity,b.status,b.no,b.updatedAt,b.reporterId,S.names[b.reporterId],S.project.prefix]);
+    if(!r || r._sig!==sig){
+      const nr=el('div',{class:'row',role:'button',tabindex:'0','data-id':b.id,style:`--sev:${cvar((SV[b.severity]||SV.low).c)};--i:${firstPaint?Math.min(i,14):0}`,
+        onclick:()=>openDetail(b.id), onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetail(b.id);}}},
+        el('span',{class:'id',text:code(b)}),
+        el('div',{class:'t'},el('b',{text:b.title||'(no title)'}),el('span',{text:`${b.module||'—'} · ${b.platform||'—'} · by ${nameOf(b.reporterId)}`})),
+        el('span',{class:'svc'},sevTag(b.severity)),
+        el('span',{class:'stc'},statusPill(b.status)),
+        el('span',{class:'age',title:fullDate(b.updatedAt),text:ago(b.updatedAt||b.createdAt)}));
+      if(r && !firstPaint && changed && changed.has(b.id)) nr.classList.add('flash');
+      if(r && !(changed&&changed.has(b.id))) nr.style.animation='none';
+      nr._sig=sig; rowEls.set(b.id,nr); r=nr;
+    } else {
+      r.style.animation='none'; // re-inserting a node would replay its entrance animation
+    }
+    r.classList.toggle('sel', S.openId===b.id && S.panelMode==='detail');
+    seen.add(b.id); frag.append(r);
+  });
+  for(const k of [...rowEls.keys()]) if(!seen.has(k)) rowEls.delete(k);
+  list.replaceChildren(frag);
+  firstPaint=false;
+}
+
+/* ---------- panel ---------- */
+let lastFocus=null;
+function showPanel(){
+  const p=$('#panel'); if(p.hidden){ lastFocus=document.activeElement; p.hidden=false; requestAnimationFrame(()=>{p.classList.add('on');$('#scrim').classList.add('on');}); }
+}
+function closePanel(){
+  const p=$('#panel'); p.classList.remove('on'); $('#scrim').classList.remove('on');
+  S.panelMode=null; S.openId=null; renderList();
+  if(location.hash){ try{history.replaceState(null,'',location.pathname+location.search);}catch{} }
+  setTimeout(()=>{ if(!p.classList.contains('on')) p.hidden=true; },360);
+  if(lastFocus && lastFocus.focus) lastFocus.focus();
+}
+function openDetail(id){
+  S.openId=id; S.panelMode='detail'; S.confirmDelete=false; renderPanel(); showPanel(); renderList();
+  try{ if(location.hash!=='#'+id) history.replaceState(null,'','#'+id); }catch{}
+  setTimeout(()=>$('#pClose').focus(),50);
+}
+function openFromHash(){ const id=location.hash.slice(1); if(id && S.bugs.has(id)) openDetail(id); }
+
+function renderPanel(){
+  if(S.panelMode!=='detail') return;
+  const b=S.bugs.get(S.openId);
+  const K=$('#pKicker'), T=$('#pTitle'), B=$('#pBody'), F=$('#pFoot');
+  if(!b){ K.replaceChildren(); T.textContent='This bug was removed'; B.replaceChildren(el('p',{class:'empty',text:'Someone deleted this report.'})); F.replaceChildren(); return; }
+  K.replaceChildren(el('span',{text:code(b)}), statusPill(b.status), sevTag(b.severity));
+  T.textContent=b.title||'(no title)';
+  const keepDraft = $('#noteText') ? $('#noteText').value : '';
+  const hadFocus = document.activeElement && document.activeElement.id==='noteText';
+
+  const facts=el('dl',{class:'facts'},
+    ...[['Module',b.module],['Platform',b.platform],['Build / version',b.build],['Test login',b.login],['Reported by',nameOf(b.reporterId)],['Reported',fullDate(b.createdAt)],['Last change',fullDate(b.updatedAt)],['Fixed in',b.fixedIn]]
+      .filter(([,v])=>v).map(([k,v])=>el('div',{},el('dt',{text:k}),el('dd',{text:v}))));
+  const txt=(h,v)=>el('div',{class:'sect'},el('h4',{text:h}),el('p',{class:v?null:'none',text:v||'Not given'}));
+  const shots=(b.shots||[]).map(shotSrc).filter(Boolean);
+
+  const statusbar=el('div',{class:'statusbar',role:'group','aria-label':'Change status'});
+  for(const s of STATUSES) statusbar.append(el('button',{style:`--c:${cvar(s.c)}`,'aria-pressed':String(b.status===s.k),disabled:!S.canWrite||null,onclick:()=>changeStatus(S.openId,s.k)},el('i'),s.label));
+
+  const tl=el('ol',{class:'timeline'});
+  const log=[...(b.log||[])].reverse();
+  for(const l of log){
+    const s=l.to?ST[l.to]:null;
+    const what = l.type==='created'?'reported this bug' : l.type==='status'?`moved it to ${s?s.label:l.to}` : l.type==='edit'?'edited the report':'added a note';
+    tl.append(el('li',{},el('span',{class:'dot',style:s?`--c:${cvar(s.c)}`:null}),
+      el('div',{},el('div',{class:'who'+(l.by==='claude'?' claude':'')},el('b',{text:nameOf(l.by)}),' ',what,' · ',el('span',{title:fullDate(l.at),text:ago(l.at)})),
+        l.text?el('div',{class:'txt',text:l.text}):null)));
+  }
+
+  const prevNote=$('#noteText');
+  const sel = prevNote && hadFocus ? [prevNote.selectionStart, prevNote.selectionEnd] : null;
+  const note=el('textarea',{id:'noteText',rows:'3',placeholder:S.canWrite?'Add a note: retest result, more detail, or the fix…':'Read only',disabled:!S.canWrite||null});
+  note.value = (prevNote && prevNote._for===S.openId) ? keepDraft : '';
+  note._for = S.openId;
+  const composer=el('div',{class:'composer'},note,el('div',{style:'display:flex;gap:8px;justify-content:flex-end'},
+    el('button',{class:'btn',disabled:!S.canWrite||null,onclick:()=>addNote(S.openId)},'Add note')));
+
+  B.replaceChildren(...[
+    facts,
+    txt('Steps to reproduce',b.steps),
+    el('div',{class:'ea'},el('div',{class:'exp'},txt('Expected',b.expected)),el('div',{class:'act'},txt('Actual',b.actual))),
+    shots.length?el('div',{class:'sect'},el('h4',{text:`Screenshots (${shots.length})`}),el('div',{class:'shots'},...shots.map(u=>el('a',{href:u,target:'_blank',rel:'noopener'},el('img',{src:u,alt:'Screenshot',loading:'lazy'}))))):null,
+    el('div',{class:'sect'},el('h4',{text:'Status'}),statusbar),
+    el('div',{class:'sect'},el('h4',{text:'Activity'}),composer,el('div',{style:'height:12px'}),tl)
+  ].filter(Boolean));
+  if(hadFocus){ note.focus(); if(sel) try{ note.setSelectionRange(sel[0],sel[1]); }catch{} }
+
+  const canChange = S.canWrite && (S.canAdmin || b.reporterId===S.me || S.mode==='local');
+  F.replaceChildren();
+  if(S.confirmDelete){
+    F.append(el('div',{class:'confirm'},`Delete ${code(b)} for everyone? This can't be undone.`,
+      el('button',{class:'btn danger',onclick:()=>deleteBug(S.openId)},'Delete'),el('button',{class:'btn',onclick:()=>{S.confirmDelete=false;renderPanel();}},'Keep it')));
+  } else {
+    if(S.canAdmin && S.canWrite) F.append(el('button',{class:'btn ghost danger',onclick:()=>{S.confirmDelete=true;renderPanel();}},'Delete'));
+    F.append(el('button',{class:'btn',onclick:()=>copyLink(S.openId)},'Copy link'));
+    if(canChange) F.append(el('button',{class:'btn primary',onclick:()=>openForm(S.openId)},'Edit report'));
+  }
+}
+async function copyLink(id){
+  const b=S.bugs.get(id); const t=`${code(b)} ${b.title}`;
+  try{ await navigator.clipboard.writeText(t); toast(`Copied “${code(b)}”`); }catch{ toast(`${code(b)}: copy not allowed here`); }
+}
+async function changeStatus(id,to){
+  const b=S.bugs.get(id); if(!b||b.status===to) return;
+  const note=$('#noteText'); const text=note?note.value.trim():'';
+  const entry={at:nowIso(),by:S.me||'local',type:'status',from:b.status,to,...(text?{text}:{})};
+  try{ await api.patchBug(id,{status:to,updatedAt:entry.at,log:[...(b.log||[]),entry]}); if(note) note.value=''; toast(`${code(b)} → ${ST[to].label}`); }
+  catch(e){ toast(writeError(e)); }
+}
+async function addNote(id){
+  const b=S.bugs.get(id); const note=$('#noteText'); const text=note.value.trim(); if(!text){ note.focus(); return; }
+  const entry={at:nowIso(),by:S.me||'local',type:'note',text};
+  try{ await api.patchBug(id,{updatedAt:entry.at,log:[...(b.log||[]),entry]}); note.value=''; toast('Note added'); }
+  catch(e){ toast(writeError(e)); }
+}
+async function deleteBug(id){
+  const b=S.bugs.get(id);
+  try{ await api.deleteBug(id); toast(`${code(b)} deleted`); closePanel(); }catch(e){ toast(writeError(e)); }
+}
+
+/* ---------- report form ---------- */
+const DRAFT_KEY = () => 'bugreporter:draft:' + (location.pathname||'/');
+function openForm(editId){
+  const editing = editId ? S.bugs.get(editId) : null;
+  S.panelMode='form'; S.openId=editId||null;
+  const draft = editing ? {...editing} : (store.get(DRAFT_KEY()) || {});
+  const v = {
+    module: draft.module || S.filter.module || '', platform: draft.platform || '', severity: draft.severity || 'medium',
+    title: draft.title||'', steps: draft.steps||'', expected: draft.expected||'', actual: draft.actual||'', build: draft.build||'', login: draft.login||'',
+    shots: [...(draft.shots||[])],
+  };
+  $('#pKicker').replaceChildren(el('span',{text: editing ? `Editing ${code(editing)}` : `New report · ${S.project.name}`}));
+  $('#pTitle').textContent = editing ? 'Edit bug report' : 'Report a bug';
+
+  const groupOf = n => (S.project.modules.find(m=>m.name===n)||{}).group||'';
+  const mod=el('select',{id:'fModule',required:true});
+  mod.append(el('option',{value:'',text:'Choose the module…'}));
+  const groups={}; S.project.modules.forEach(m=>(groups[m.group]=groups[m.group]||[]).push(m.name));
+  for(const [g,names] of Object.entries(groups)){ const og=el('optgroup',{label:g}); names.forEach(n=>og.append(el('option',{value:n,text:n,selected:v.module===n}))); mod.append(og); }
+  if(v.module && !S.project.modules.some(m=>m.name===v.module)) mod.append(el('option',{value:v.module,text:v.module,selected:true}));
+
+  const plat=el('select',{id:'fPlatform'}, el('option',{value:'',text:'Choose…'}), ...PLATFORMS.map(p=>el('option',{value:p,text:p,selected:v.platform===p})));
+  mod.addEventListener('change',()=>{ if(!plat.value){ const g=groupOf(mod.value).toLowerCase(); if(/app|mobile|phone/.test(g)) plat.value='Mobile app'; else if(/portal|web/.test(g)) plat.value='Web portal'; else if(/api|integr/.test(g)) plat.value='API / Integration'; } saveDraft(); });
+
+  const seg=el('div',{class:'seg',role:'radiogroup','aria-label':'Severity'});
+  const sevHint=el('span',{class:'hint'});
+  const setSev=k=>{ v.severity=k; [...seg.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k))); sevHint.textContent=SV[k].hint; saveDraft(); };
+  SEVS.forEach(s=>seg.append(el('button',{type:'button','data-k':s.k,style:`--c:${cvar(s.c)}`,'aria-pressed':'false',onclick:()=>setSev(s.k)},el('i'),s.label)));
+
+  const f=(id,label,node,hint,req)=>el('div',{class:'field'},el('label',{for:id},label,req?el('em',{text:' *'}):null),node,hint?el('span',{class:'hint',text:hint}):null);
+  const title=el('input',{id:'fTitle',maxlength:'140',placeholder:'e.g. Collection amount does not follow the ticked invoices',value:v.title});
+  const steps=el('textarea',{id:'fSteps',rows:'5',placeholder:'1. Log in as …\n2. Open …\n3. Tap …'}); steps.value=v.steps;
+  const exp=el('textarea',{id:'fExpected',rows:'3',placeholder:'What should happen'}); exp.value=v.expected;
+  const act=el('textarea',{id:'fActual',rows:'3',placeholder:'What happened instead, with any error text'}); act.value=v.actual;
+  const build=el('input',{id:'fBuild',placeholder:'e.g. App build 19 / portal',value:v.build});
+  const login=el('input',{id:'fLogin',placeholder:'User ID you tested with (no passwords)',value:v.login});
+
+  const shotsBox=el('div',{class:'shots'});
+  const canUpload = !!assetsApi || S.mode==='local';
+  const fileIn=el('input',{type:'file',accept:'image/*',multiple:true,hidden:true,id:'fFiles'});
+  const drop=el('div',{class:'drop',tabindex:'0',role:'button'}, canUpload?'Drop screenshots here, paste them, or click to choose':'Screenshots can\'t be uploaded from this view. Describe the screen in the steps instead.');
+  const renderShots=()=>{ shotsBox.replaceChildren(...v.shots.map((s,i)=>{ const u=shotSrc(s); return el('div',{class:'th'}, u?el('img',{src:u,alt:'Screenshot'}):null, el('button',{type:'button',class:'x','aria-label':'Remove screenshot',onclick:()=>{v.shots.splice(i,1);renderShots();saveDraft();}},'×')); })); };
+  let uploading=0;
+  async function addFiles(files){
+    if(!canUpload) return;
+    for(const file of files){
+      if(!file.type.startsWith('image/')) { toast('Only images can be attached'); continue; }
+      if(S.mode==='local'){
+        if(file.size>900000){ toast('Image too large for standalone mode (900 KB max)'); continue; }
+        const data=await new Promise(r=>{const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(file);});
+        v.shots.push({data,name:file.name}); renderShots(); saveDraft(); continue;
+      }
+      uploading++; submit.disabled=true; drop.textContent=`Uploading ${uploading} screenshot${uploading>1?'s':''}…`;
+      try{ const r=await assetsApi.upload(file,{type:file.type}); v.shots.push({id:r.id,url:r.url}); renderShots(); saveDraft(); }
+      catch(e){ toast(e && e.message ? e.message : 'Upload failed'); }
+      finally{ uploading--; if(!uploading){ submit.disabled=false; drop.textContent='Drop screenshots here, paste them, or click to choose'; } }
+    }
+  }
+  if(canUpload){
+    drop.addEventListener('click',()=>fileIn.click());
+    drop.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();fileIn.click();} });
+    fileIn.addEventListener('change',()=>{ addFiles([...fileIn.files]); fileIn.value=''; });
+    drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+    drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+    drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');addFiles([...e.dataTransfer.files]);});
+  }
+  const errBox=el('div',{class:'err',role:'alert'});
+  const form=el('form',{class:'form',novalidate:true},
+    el('div',{class:'two'},f('fModule','Module',mod,null,true),f('fPlatform','Where',plat)),
+    el('div',{class:'field'},el('span',{class:'lab'},'Severity'),seg,sevHint),
+    f('fTitle','Title',title,'One line a developer can recognise in a list',true),
+    f('fSteps','Steps to reproduce',steps,null,true),
+    el('div',{class:'two'},f('fExpected','Expected',exp),f('fActual','Actual',act,null,true)),
+    el('div',{class:'two'},f('fBuild','Build / version',build),f('fLogin','Tested as',login)),
+    el('div',{class:'field'},el('span',{class:'lab'},'Screenshots'),drop,fileIn,shotsBox),
+    errBox);
+  form.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.files||[])].filter(x=>x.type.startsWith('image/')); if(fs.length){ e.preventDefault(); addFiles(fs);} });
+  let dt=null;
+  function saveDraft(){ if(editing) return; clearTimeout(dt); dt=setTimeout(()=>store.set(DRAFT_KEY(),collect()),300); }
+  form.addEventListener('input',saveDraft);
+  const collect=()=>({module:mod.value,platform:plat.value,severity:v.severity,title:title.value.trim(),steps:steps.value.trim(),expected:exp.value.trim(),actual:act.value.trim(),build:build.value.trim(),login:login.value.trim(),shots:v.shots});
+
+  const submit=el('button',{class:'btn primary',type:'button'}, editing?'Save changes':'Submit bug');
+  submit.addEventListener('click',async()=>{
+    const d=collect(); const miss=[];
+    if(!d.module) miss.push('module'); if(!d.title) miss.push('title'); if(!d.steps) miss.push('steps'); if(!d.actual) miss.push('actual result');
+    if(miss.length){ errBox.textContent=`Add the ${miss.join(', ')} before submitting.`; ({module:mod,title,steps,'actual result':act})[miss[0]]?.focus(); return; }
+    if(/pass(word)?\s*[:=]/i.test(d.login)){ errBox.textContent='Leave passwords out of the report. The user ID is enough.'; login.focus(); return; }
+    errBox.textContent=''; submit.disabled=true; submit.textContent='Saving…';
+    const at=nowIso();
+    try{
+      if(editing){
+        await api.patchBug(editId,{...d,updatedAt:at,log:[...(editing.log||[]),{at,by:S.me||'local',type:'edit'}]});
+        toast(`${code(editing)} updated`); openDetail(editId);
+      } else {
+        const no=Math.max(0,...[...S.bugs.values()].map(b=>b.no||0))+1;
+        const id=newId();
+        await api.createBug(id,{...d,no,status:'new',reporterId:S.me||'local',createdAt:at,updatedAt:at,log:[{at,by:S.me||'local',type:'created'}]});
+        store.set(DRAFT_KEY(),null);
+        toast(`${S.project.prefix}-${String(no).padStart(3,'0')} reported`);
+        S.filter.status='open'; openDetail(id);
+      }
+    }catch(e){ errBox.textContent=writeError(e); submit.disabled=false; submit.textContent=editing?'Save changes':'Submit bug'; }
+  });
+  const clear = editing?null:el('button',{class:'btn ghost',type:'button',onclick:()=>{store.set(DRAFT_KEY(),null);openForm();}},'Clear');
+  $('#pBody').replaceChildren(form);
+  $('#pFoot').replaceChildren(...[clear, el('button',{class:'btn',type:'button',onclick:()=>editing?openDetail(editId):closePanel()},'Cancel'), submit].filter(Boolean));
+  setSev(v.severity); renderShots();
+  showPanel(); renderList();
+  setTimeout(()=>(v.module?title:mod).focus(),80);
+}
+
+/* ---------- project settings ---------- */
+function openSettings(){
+  S.panelMode='settings'; S.openId=null;
+  const p=S.project;
+  $('#pKicker').replaceChildren(el('span',{text:'Project setup'}));
+  $('#pTitle').textContent='Project, modules and links';
+  const name=el('input',{id:'sName',value:p.name,maxlength:'80'});
+  const prefix=el('input',{id:'sPrefix',value:p.prefix,maxlength:'8'});
+  const mods=el('textarea',{id:'sMods',rows:'14'}); mods.value=p.modules.map(m=>`${m.group}: ${m.name}`).join('\n');
+  const links=el('textarea',{id:'sLinks',rows:'4',placeholder:'Portal | https://…'}); links.value=p.links.map(l=>`${l.label} | ${l.url}`).join('\n');
+  const err=el('div',{class:'err',role:'alert'});
+  const f=(id,l,n,h)=>el('div',{class:'field'},el('label',{for:id,text:l}),n,h?el('span',{class:'hint',text:h}):null);
+  $('#pBody').replaceChildren(el('div',{class:'form'},
+    el('div',{class:'two'},f('sName','Project name',name),f('sPrefix','Bug ID prefix',prefix,'Bug IDs look like PREFIX-001')),
+    f('sMods','Modules',mods,'One per line as Group: Module. Groups become headings in the module list.'),
+    f('sLinks','Links in the header',links,'One per line as Label | https://address. Do not put passwords here: everyone with access can read this page.'),
+    err));
+  const save=el('button',{class:'btn primary',type:'button'},'Save project');
+  save.addEventListener('click',async()=>{
+    const ms=mods.value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const i=s.indexOf(':'); return i>0?{group:s.slice(0,i).trim(),name:s.slice(i+1).trim()}:{group:'General',name:s};}).filter(m=>m.name);
+    const ls=links.value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const [l,...u]=s.split('|'); return {label:l.trim(),url:u.join('|').trim()};});
+    const bad=ls.find(l=>!safeUrl(l.url)); if(bad){ err.textContent=`“${bad.label}” needs an address that starts with https://`; return; }
+    if(!ms.length){ err.textContent='Add at least one module.'; return; }
+    save.disabled=true;
+    try{ await api.saveProject({name:name.value.trim()||'Bug Reporter',prefix:prefix.value.trim()||'BUG',modules:ms,links:ls}); toast('Project saved'); closePanel(); }
+    catch(e){ err.textContent=writeError(e); save.disabled=false; }
+  });
+  $('#pFoot').replaceChildren(el('button',{class:'btn',type:'button',onclick:closePanel},'Cancel'),save);
+  showPanel();
+}
+
+/* ---------- export ---------- */
+async function exportCsv(){
+  const cols=['ID','Title','Module','Where','Severity','Status','Reported by','Reported','Updated','Build','Tested as','Steps','Expected','Actual','Last note'];
+  const q=v=>{ v=v==null?'':String(v); if(/^[=+\-@]/.test(v)) v="'"+v; return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const rows=[...S.bugs.values()].sort((a,b)=>(a.no||0)-(b.no||0)).map(b=>{ const last=[...(b.log||[])].reverse().find(l=>l.text); return [code(b),b.title,b.module,b.platform,(SV[b.severity]||{}).label,(ST[b.status]||{}).label,nameOf(b.reporterId),b.createdAt,b.updatedAt,b.build,b.login,b.steps,b.expected,b.actual,last&&last.text].map(q).join(','); });
+  const csv=[cols.join(','),...rows].join('\n');
+  const filename=`${S.project.prefix.toLowerCase()}-bugs-${new Date().toISOString().slice(0,10)}.csv`;
+  if(downloadsApi){ try{ await downloadsApi.save({filename,data:new Blob([csv],{type:'text/csv'})}); }catch(e){ if(e&&e.code!=='cancelled'&&e.code!=='declined') toast('Download did not start'); } return; }
+  try{ await navigator.clipboard.writeText(csv); toast('CSV copied to the clipboard'); }catch{ toast('Download is not available in this view'); }
+}
+
+/* ---------- static bindings ---------- */
+function bindStatic(){
+  $('#btnNew').addEventListener('click',()=>openForm());
+  $('#btnSettings').addEventListener('click',openSettings);
+  $('#btnExport').addEventListener('click',exportCsv);
+  $('#pClose').addEventListener('click',closePanel);
+  $('#scrim').addEventListener('click',closePanel);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && S.panelMode) closePanel();
+    if(e.key==='/' && !S.panelMode && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); $('#q').focus(); }
+  });
+  let qt=null; const onQ=v=>{ clearTimeout(qt); qt=setTimeout(()=>{S.filter.q=v; renderList(); store.set('bugreporter:q',v);},120); };
+  $('#q').addEventListener('input',e=>{ $('#qm').value=e.target.value; onQ(e.target.value); });
+  $('#qm').addEventListener('input',e=>{ $('#q').value=e.target.value; onQ(e.target.value); });
+  $('#modm').addEventListener('change',e=>{ S.filter.module=e.target.value; renderAll(); });
+  $('#sevm').addEventListener('change',e=>{ S.filter.sev=e.target.value; renderAll(); });
+  $('#sort').addEventListener('change',e=>{ S.sort=e.target.value; store.set('bugreporter:sort',S.sort); renderList(); });
+  const so=store.get('bugreporter:sort'); if(so){ S.sort=so; $('#sort').value=so; }
+  window.addEventListener('hashchange',openFromHash);
+  setInterval(()=>{ document.querySelectorAll('.row .age').forEach(a=>{ const b=S.bugs.get(a.parentElement.dataset.id); if(b) a.textContent=ago(b.updatedAt||b.createdAt); }); },60000);
+}
+
+boot();
+})();
+</script>
