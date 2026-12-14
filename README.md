@@ -18,7 +18,7 @@ region ap-south-1). Supabase provides hosted PostgreSQL, logins and file storage
 | Projects (name, ID prefix, modules, header links) | table `projects` |
 | Who may use a project, and their role | table `members` (`tester` or `admin`) |
 | Bugs, with a `log` history per bug | table `bugs` |
-| Screenshots | private storage bucket `shots`, path `<project>/<file>` |
+| Screenshots | storage bucket `shots`, path `<project>/<random file name>` (readable by exact address only, not listable) |
 
 `supabase/schema.sql` creates all of it and is safe to re-run.
 
