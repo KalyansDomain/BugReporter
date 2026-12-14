@@ -14,7 +14,8 @@ if [ "$cmd" = add ]; then
   body=$(python3 -c 'import json,sys;print(json.dumps({"email":sys.argv[1],"password":sys.argv[2],"email_confirm":True}))' "$email" "$PW")
   out=$(curl -s -X POST "$URL/auth/v1/admin/users" -H "apikey: $KEY" -H "Content-Type: application/json" -d "$body")
   if echo "$out" | grep -q '"id"'; then echo "login created: $email  first password: $PW  (they can change it with Forgot password)"
-  else echo "login exists already (or: $(echo "$out" | head -c 160)) - password unchanged"; fi
+  elif [ "${ALLOW_EXISTING:-}" = 1 ]; then echo "login exists already - password unchanged (ALLOW_EXISTING=1)"
+  else echo "STOP: $(echo "$out" | head -c 160)"; echo "If this person's login really exists already, re-run with ALLOW_EXISTING=1."; exit 1; fi
   bash $SBQ sql "insert into members(project_id,email,role) values ('$proj','$email','$role') on conflict (project_id,email) do update set role=excluded.role" >/dev/null
   echo "member of $proj as $role"
 elif [ "$cmd" = remove ]; then

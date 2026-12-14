@@ -52,7 +52,9 @@ create or replace function public.br_is_tool() returns boolean language sql stab
   select auth.uid() is null and current_user in ('postgres','service_role','supabase_admin')
 $$;
 create or replace function public.br_role(p text) returns text language sql stable security definer set search_path = public as $$
-  select role from public.members where project_id = p and email = lower(auth.jwt()->>'email')
+  select m.role from public.members m
+  join auth.users u on u.id = auth.uid() and u.email_confirmed_at is not null and lower(u.email) = m.email
+  where m.project_id = p
 $$;
 
 -- every insert/update goes through here: numbers, authors, times and history are set by the database, never trusted from the browser
