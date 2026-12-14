@@ -39,7 +39,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* header */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
-claude-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
+.hdr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:12px}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 260px}
 .mark{width:30px;height:30px;border-radius:7px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none}
 .brand h1{margin:0;font:600 19px/1.2 var(--f-display);letter-spacing:-.01em;text-wrap:balance}
@@ -207,12 +207,13 @@ select.sel{height:32px;border:1px solid var(--line);border-radius:7px;background
   .row .t{grid-area:t}.row .id{grid-area:id}.row .svc{grid-area:sv;justify-self:end}.row .stc{grid-area:st;justify-self:end}.row .age{display:none}
   .two,.ea{grid-template-columns:1fr}
 }
+.form.login{max-width:420px;margin:24px auto;padding:20px;border:1px solid var(--line,#ddd);border-radius:12px}.form.login h3{margin:0}.row-btns{display:flex;gap:8px;justify-content:flex-end}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 
 <div class="top">
   <div class="wrap">
-    <claude-header>
+    <div class="hdr">
       <div class="brand">
         <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3l1.5 2.5M16 3l-1.5 2.5"/><rect x="7" y="6" width="10" height="14" rx="5"/><path d="M3 11h4M17 11h4M3 17h4M17 17h4M12 10v8"/></svg></div>
         <div style="min-width:0">
@@ -223,9 +224,10 @@ select.sel{height:32px;border:1px solid var(--line);border-radius:7px;background
       <div class="tools">
         <button class="btn ghost" id="btnExport" hidden title="Download all bugs as a CSV file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</button>
         <button class="btn ghost" id="btnSettings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Project</button>
+        <button class="btn ghost" id="btnSignOut" hidden>Sign out</button>
         <button class="btn primary" id="btnNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Report a bug</button>
       </div>
-    </claude-header>
+    </div>
     <div class="strip" id="strip" role="group" aria-label="Filter by status"></div>
     <div class="bar" id="bar" aria-hidden="true"></div>
   </div>
@@ -272,6 +274,7 @@ select.sel{height:32px;border:1px solid var(--line);border-radius:7px;background
 </aside>
 <div class="toasts" id="toasts"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 (() => {
 'use strict';
@@ -337,8 +340,8 @@ const code = b => `${S.project.prefix||'BUG'}-${String(b.no||0).padStart(3,'0')}
 const safeUrl = u => (typeof u==='string' && /^https:\/\//i.test(u)) ? u : null;
 const blobUrl = id => (typeof id==='string' && /^[A-Za-z0-9_-]+$/.test(id)) ? '/_blob/'+id : null;
 const RASTER=/^image\/(png|jpe?g|gif|webp)$/i;
-function shotSrc(s){ if(!s) return null; if(s.data) return /^data:image\/(png|jpe?g|gif|webp);/i.test(s.data) ? s.data : null; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
-function nameOf(uid){ if(!uid) return 'Someone'; if(uid==='claude') return 'Claude (dev)'; if(uid==='local') return 'You'; if(uid===S.me) return (S.names[uid]||'You'); return S.names[uid]||'Someone'; }
+function shotSrc(s){ if(!s) return null; if(s.path){ if(signed[s.path]) return signed[s.path]; wantSigned(s.path); return null; } if(s.data) return /^data:image\/(png|jpe?g|gif|webp);/i.test(s.data) ? s.data : null; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
+function nameOf(uid){ if(!uid) return 'Someone'; if(/@/.test(uid)) return uid===S.me ? 'You' : uid.split('@')[0]; if(uid==='claude') return 'Claude (dev)'; if(uid==='local') return 'You'; if(uid===S.me) return (S.names[uid]||'You'); return S.names[uid]||'Someone'; }
 function toast(msg){
   const t=el('div',{class:'toast',role:'status',text:msg}); $('#toasts').append(t);
   setTimeout(()=>{t.classList.add('out'); setTimeout(()=>t.remove(),260)},2600);
@@ -363,49 +366,194 @@ function localAdapter(){
     async saveProject(p){ const d=read(); d.project=p; store.set(KEY,d); emit(); },
   };
 }
-function dbAdapter(db){
-  return {
-    kind:'db',
-    start(onProject,onBugs,onError){
-      db.doc('meta/project').onSnapshot(s=>onProject(s.exists?s.data():null, s.metadata.fromCache), e=>onError(e));
-      db.collection('bugs').onSnapshot(s=>onBugs(s.docs.map(d=>({id:d.id,data:d.data()})), s.metadata.fromCache, s.docChanges()), e=>onError(e));
-    },
-    async createBug(id,data){ await withRetry(()=>db.collection('bugs').doc(id).set(data)); },
-    async patchBug(id,patch){ await withRetry(()=>db.doc('bugs/'+id).update(patch)); },
-    async deleteBug(id){ await withRetry(()=>db.doc('bugs/'+id).delete()); },
-    async saveProject(p){ await withRetry(()=>db.doc('meta/project').set(p)); },
-  };
-}
 async function withRetry(fn){
   try { return await fn(); }
   catch(e){ if(e && e.code==='unavailable'){ await new Promise(r=>setTimeout(r,600+Math.random()*900)); return fn(); } throw e; }
 }
 function writeError(e){
   const c = e && e.code;
+  if(c==='denied') return 'You are not allowed to make this change. Only the reporter or an admin can edit a report.';
   if(c==='invalid_argument'){ S.canWrite=false; renderNotices(); return 'You have view-only access, so this was not saved. Ask the owner to add you as a contributor.'; }
   if(c==='quota_exceeded') return 'The tracker is full. Ask the owner to clear closed bugs.';
   if(c==='resource_exhausted') return 'Too many saves at once. Wait a few seconds and try again.';
   return 'Could not save. Check your connection and try again.';
 }
 
-/* ---------- boot ---------- */
+/* ---------- shared storage: Supabase (Postgres + Auth + Storage) ---------- */
+// Public settings only. The key below is the project's publishable key: it can do nothing the database rules don't allow.
+const CONFIG = {
+  supabaseUrl: 'https://pxilvnnbngghehxdnear.supabase.co',
+  supabaseKey: 'sb_publishable_wvDZpOceEcV-fdDnopWSKQ_dolxL4ui',
+  project: (new URLSearchParams(location.search).get('p') || 'alokozay').toLowerCase().replace(/[^a-z0-9-]/g,''),
+};
+let sb = null;            // Supabase client
+const signed = {};        // screenshot path -> short-lived URL
+const FIELD = {title:'title',module:'module',platform:'platform',severity:'severity',status:'status',steps:'steps',expected:'expected',actual:'actual',build:'build',login:'login',shots:'shots',log:'log',fixedIn:'fixed_in'};
+const toBug = r => ({no:r.no,title:r.title,module:r.module,platform:r.platform,severity:r.severity,status:r.status,steps:r.steps,expected:r.expected,actual:r.actual,
+  build:r.build,login:r.login,shots:r.shots||[],reporterId:r.reporter_email,createdAt:r.created_at,updatedAt:r.updated_at,fixedIn:r.fixed_in,log:r.log||[]});
+function toRow(patch){ const o={}; for(const [k,v] of Object.entries(patch)) if(FIELD[k]) o[FIELD[k]]=v; return o; }
+function sbErr(e){ const x=new Error(e && e.message || 'failed'); x.code = e && (e.code==='42501' ? 'denied' : (e.code||'')); return x; }
+
+function supaAdapter(projectId){
+  const rows = new Map();
+  let onB=null, onP=null;
+  const push = () => onB && onB([...rows.entries()].map(([id,data])=>({id,data})), false);
+  const put = r => { rows.set(r.id, toBug(r)); };
+  return {
+    kind:'db',
+    async start(onProject,onBugs,onError){
+      onB=onBugs; onP=onProject;
+      const p = await sb.from('projects').select('*').eq('id',projectId).maybeSingle();
+      if(p.error) return onError(p.error);
+      if(!p.data) return onError({code:'notmember'});
+      onProject(p.data, false);
+      let from=0; for(;;){
+        const r = await sb.from('bugs').select('*').eq('project_id',projectId).order('no').range(from, from+499);
+        if(r.error) return onError(r.error);
+        r.data.forEach(put); if(r.data.length<500) break; from+=500;
+      }
+      push();
+      sb.channel('bugs-'+projectId)
+        .on('postgres_changes',{event:'*',schema:'public',table:'bugs',filter:'project_id=eq.'+projectId}, ch=>{
+          if(ch.eventType==='DELETE'){ rows.delete(ch.old.id); } else { put(ch.new); }
+          push();
+        })
+        .on('postgres_changes',{event:'UPDATE',schema:'public',table:'projects',filter:'id=eq.'+projectId}, ch=>onP && onP(ch.new,false))
+        .subscribe();
+    },
+    async createBug(id,data){
+      const r = await sb.from('bugs').insert({id, project_id:projectId, ...toRow(data), created_at:data.createdAt||null}).select().single();
+      if(r.error) throw sbErr(r.error); put(r.data); push(); return toBug(r.data);
+    },
+    async patchBug(id,patch){
+      const r = await sb.from('bugs').update(toRow(patch)).eq('id',id).select().single();
+      if(r.error) throw sbErr(r.error); put(r.data); push();
+    },
+    async deleteBug(id){
+      const r = await sb.from('bugs').delete().eq('id',id); if(r.error) throw sbErr(r.error); rows.delete(id); push();
+    },
+    async saveProject(p){
+      const r = await sb.from('projects').update({name:p.name,prefix:p.prefix,modules:p.modules,links:p.links}).eq('id',projectId).select().single();
+      if(r.error) throw sbErr(r.error); onP && onP(r.data,false);
+    },
+  };
+}
+async function uploadShot(file){
+  const ext = (file.type.split('/')[1]||'png').replace('jpeg','jpg');
+  const path = `${CONFIG.project}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+  const r = await sb.storage.from('shots').upload(path, file, {contentType:file.type, upsert:false});
+  if(r.error) throw r.error;
+  return {path};
+}
+let signTimer=null; const signQueue=new Set();
+function wantSigned(path){
+  if(!sb || path in signed) return;
+  signQueue.add(path); clearTimeout(signTimer);
+  signTimer=setTimeout(async()=>{
+    const paths=[...signQueue]; signQueue.clear(); paths.forEach(p=>signed[p]=null);
+    const r = await sb.storage.from('shots').createSignedUrls(paths, 3600);
+    for(const x of (r.data||[])) if(x.signedUrl && /^https:\/\//.test(x.signedUrl)) signed[x.path]=x.signedUrl;
+    document.querySelectorAll('img[data-path]').forEach(i=>{ const u=signed[i.dataset.path]; if(u) i.src=u; });
+    if(S.panelMode==='detail') renderPanel();
+  },60);
+}
+
+/* ---------- sign in ---------- */
+function renderLogin(){
+  const list=$('#list');
+  const email=el('input',{type:'email',id:'lgEmail',autocomplete:'username',placeholder:'you@company.com',required:true});
+  const pw=el('input',{type:'password',id:'lgPw',autocomplete:'current-password',placeholder:'Password',required:true});
+  const err=el('div',{class:'err',role:'alert'});
+  const go=el('button',{class:'btn primary',type:'submit'},'Sign in');
+  const forgot=el('button',{class:'btn ghost',type:'button'},'Forgot password');
+  const form=el('form',{class:'form login'},
+    el('h3',{text:'Sign in to report bugs'}),
+    el('p',{class:'hint',text:'Use the email and password the project owner gave you. You stay signed in on this device.'}),
+    el('div',{class:'field'},el('label',{for:'lgEmail',text:'Email'}),email),
+    el('div',{class:'field'},el('label',{for:'lgPw',text:'Password'}),pw),
+    err, el('div',{class:'row-btns'},forgot,go));
+  form.addEventListener('submit',async e=>{
+    e.preventDefault(); err.textContent=''; go.disabled=true; go.textContent='Signing in…';
+    const r = await sb.auth.signInWithPassword({email:email.value.trim(), password:pw.value});
+    if(r.error){ err.textContent = /invalid/i.test(r.error.message) ? 'Email or password is wrong.' : r.error.message; go.disabled=false; go.textContent='Sign in'; return; }
+    location.reload();
+  });
+  forgot.addEventListener('click',async()=>{
+    if(!email.value.trim()){ err.textContent='Type your email first.'; email.focus(); return; }
+    const r = await sb.auth.resetPasswordForEmail(email.value.trim(), {redirectTo: location.origin + location.pathname + location.search});
+    err.textContent = r.error ? r.error.message : 'If that email has an account, a reset link is on its way.';
+  });
+  list.replaceChildren(form);
+  setTimeout(()=>email.focus(),50);
+}
+async function askNewPassword(){
+  const pw=prompt('Choose a new password (at least 8 characters):');
+  if(!pw) return;
+  const r = await sb.auth.updateUser({password:pw});
+  toast(r.error ? r.error.message : 'Password changed');
+}
+
+/* ---------- bugs saved in this browser before the shared tracker existed ---------- */
+const MOVED_KEY='bugreporter:moved';
+function browserBugs(){
+  const moved=new Set(store.get(MOVED_KEY)||[]); const out=[];
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(!/^bugreporter:\//.test(k||'')) continue;
+      const d=store.get(k); if(!d || !d.bugs) continue;
+      for(const [id,b] of Object.entries(d.bugs)) if(!moved.has(id) && b && b.title) out.push({id,b});
+    }
+  }catch{}
+  return out.sort((a,b)=>(a.b.no||0)-(b.b.no||0));
+}
+async function moveBrowserBugs(btn){
+  const list=browserBugs(); if(!list.length) return;
+  btn.disabled=true; let ok=0;
+  const moved=new Set(store.get(MOVED_KEY)||[]);
+  for(const {id,b} of list){
+    btn.textContent=`Sending ${ok+1} of ${list.length}…`;
+    try{
+      const shots=[];
+      for(const s of (b.shots||[])){
+        if(s.data && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(s.data)){
+          const blob=await (await fetch(s.data)).blob(); shots.push(await uploadShot(new File([blob], s.name||'shot', {type:blob.type})));
+        }
+      }
+      const data={title:b.title,module:b.module||'General',platform:b.platform||'',severity:SV[b.severity]?b.severity:'medium',steps:b.steps||'',expected:b.expected||'',actual:b.actual||'',build:b.build||'',login:b.login||'',shots,createdAt:b.createdAt};
+      const newIdv='b'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      const created=await api.createBug(newIdv,data);
+      const notes=(b.log||[]).filter(l=>l.text).map(l=>({type:'note',text:`(saved in the browser ${fullDate(l.at)}) ${l.text}`}));
+      notes.unshift({type:'note',text:`Moved from a browser-only copy (was ${S.project.prefix}-${String(b.no||0).padStart(3,'0')} there).`});
+      const patch={log:[...(created.log||[]),...notes]};
+      if(b.status && b.status!=='new' && ST[b.status]){ patch.status=b.status; patch.log.push({type:'status'}); }
+      await api.patchBug(newIdv,patch);
+      moved.add(id); store.set(MOVED_KEY,[...moved]); ok++;
+    }catch(e){ toast(`Could not send “${b.title}”: ${e.message||'error'}`); break; }
+  }
+  toast(`${ok} bug${ok===1?'':'s'} sent to the shared tracker`); renderNotices();
+}
+
 async function boot(){
   bindStatic(); renderAll();
-  const C = window.claude;
-  if(!C || typeof C.use!=='function'){ startWith(localAdapter()); S.me='local'; S.canAdmin=true; S.mode='local'; renderAll(); return; }
-  const loadTimer = setTimeout(()=>{ if(!S.loaded){ S.mode='slow'; renderNotices(); } },10000);
-  const [db,u,as,dl] = await Promise.all(['db','user','assets','downloads'].map(n=>C.use(n).catch(()=>null)));
-  userApi=u; assetsApi=as; downloadsApi=dl;
-  if(u){
-    try{ S.me = await u.id(); }catch{}
-    try{ S.canAdmin = !!(await u.canEdit()); }catch{}
-    try{ const w = await u.can('data.write'); S.canWrite = (w===null||w===undefined) ? true : !!w; }catch{}
+  if(!CONFIG.supabaseUrl || !window.supabase || CONFIG.supabaseKey.startsWith('__')){
+    startWith(localAdapter()); S.me='local'; S.canAdmin=true; S.mode='local'; renderAll(); return;
   }
-  if(!db){ clearTimeout(loadTimer); S.mode='nodb'; S.canWrite=false; S.loaded=true; renderAll(); return; }
+  sb = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true}});
+  sb.auth.onAuthStateChange(ev=>{ if(ev==='PASSWORD_RECOVERY') askNewPassword(); });
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session){ S.mode='login'; S.loaded=true; S.canWrite=false; renderAll(); return; }
+  S.me = (session.user.email||'').toLowerCase();
+  $('#btnSignOut').hidden=false; $('#btnSignOut').title='Signed in as '+S.me;
+  const m = await sb.from('members').select('role').eq('project_id',CONFIG.project).eq('email',S.me).maybeSingle();
+  if(!m.data){ S.mode='notmember'; S.loaded=true; S.canWrite=false; renderAll(); return; }
+  S.canWrite=true; S.canAdmin = m.data.role==='admin';
+  const loadTimer = setTimeout(()=>{ if(!S.loaded){ S.mode='slow'; renderNotices(); } },10000);
   S.mode='db';
-  startWith(dbAdapter(db), ()=>clearTimeout(loadTimer));
+  startWith(supaAdapter(CONFIG.project), ()=>clearTimeout(loadTimer));
   renderAll();
 }
+
 function startWith(adapter, onFirst){
   api = adapter;
   api.start(
@@ -421,7 +569,7 @@ function startWith(adapter, onFirst){
       resolveNames();
       if(!prev.size && location.hash) openFromHash();
     },
-    e=>{ S.mode = (e && e.code==='revoked') ? 'revoked' : 'error'; S.loaded=true; renderAll(); }
+    e=>{ S.mode = (e && e.code==='notmember') ? 'notmember' : 'error'; S.loaded=true; renderAll(); }
   );
 }
 function normProject(p){
@@ -535,12 +683,17 @@ function renderNotices(){
     nodb:['warn','Sign in to claude.ai to see and report bugs. This page saves bugs to a shared list that needs a signed-in account.'],
     error:['warn','The bug list stopped updating. Reload the page to reconnect.'],
     revoked:['warn','Your access to this tracker changed. Reload the page, or ask the owner for access.'],
+    login:['','Sign in with the email and password the project owner gave you.'],
+    notmember:['warn','You are signed in, but this login is not on the tester list for this project. Ask the project owner to add you.'],
     local:['warn', 'Not shared: bugs entered on this page are saved in THIS browser only, and nobody else can see them. Use your team\'s claude.ai tracker link instead. Already entered bugs here? Press Export (it copies them) and send them to the team.'],
   }[S.mode];
   if(msg) n.append(el('div',{class:'notice '+msg[0],text:msg[1]}));
+  if(S.mode==='db' && S.canWrite && S.loaded){ const lb=browserBugs(); if(lb.length){ const btn=el('button',{class:'btn primary',type:'button',onclick:e=>moveBrowserBugs(e.currentTarget)},`Send ${lb.length} to the shared tracker`); n.append(el('div',{class:'notice warn'},el('span',{text:`${lb.length} bug${lb.length===1?' was':'s were'} saved only in this browser earlier. `}),btn)); } }
   else if(S.mode==='db' && !S.canWrite) n.append(el('div',{class:'notice',text:'You can read this tracker. To report bugs, ask the owner to give you Contributor access.'}));
 }
 function renderList(changed){
+  if(S.mode==='login'){ renderLogin(); return; }
+  if(S.mode==='notmember'){ $('#list').replaceChildren(); return; }
   const list=$('#list');
   const f=S.filter;
   $('#listTitle').textContent = f.module || 'All modules';
@@ -721,7 +874,7 @@ function openForm(editId){
   const login=el('input',{id:'fLogin',placeholder:'User ID you tested with (no passwords)',value:v.login});
 
   const shotsBox=el('div',{class:'shots'});
-  const canUpload = !!assetsApi || S.mode==='local';
+  const canUpload = !!sb || S.mode==='local';
   const fileIn=el('input',{type:'file',accept:'image/png,image/jpeg,image/gif,image/webp',multiple:true,hidden:true,id:'fFiles'});
   const drop=el('div',{class:'drop',tabindex:'0',role:'button'}, canUpload?'Drop screenshots here, paste them, or click to choose':'Screenshots can\'t be uploaded from this view. Describe the screen in the steps instead.');
   const renderShots=()=>{ shotsBox.replaceChildren(...v.shots.map((s,i)=>{ const u=shotSrc(s); return el('div',{class:'th'}, u?el('img',{src:u,alt:'Screenshot'}):null, el('button',{type:'button',class:'x','aria-label':'Remove screenshot',onclick:()=>{v.shots.splice(i,1);renderShots();saveDraft();}},'×')); })); };
@@ -736,7 +889,7 @@ function openForm(editId){
         v.shots.push({data,name:file.name}); renderShots(); saveDraft(); continue;
       }
       uploading++; submit.disabled=true; drop.textContent=`Uploading ${uploading} screenshot${uploading>1?'s':''}…`;
-      try{ const r=await assetsApi.upload(file,{type:file.type}); v.shots.push({id:r.id,url:r.url}); renderShots(); saveDraft(); }
+      try{ if(file.size>5242880) throw new Error('Screenshot too large (5 MB max)'); v.shots.push(await uploadShot(file)); renderShots(); saveDraft(); }
       catch(e){ toast(e && e.message ? e.message : 'Upload failed'); }
       finally{ uploading--; if(!uploading){ submit.disabled=false; drop.textContent='Drop screenshots here, paste them, or click to choose'; } }
     }
@@ -834,7 +987,8 @@ async function exportCsv(){
   const csv=[cols.join(','),...rows].join('\n');
   const filename=`${S.project.prefix.toLowerCase()}-bugs-${new Date().toISOString().slice(0,10)}.csv`;
   if(downloadsApi){ try{ await downloadsApi.save({filename,data:new Blob([csv],{type:'text/csv'})}); }catch(e){ if(e&&e.code!=='cancelled'&&e.code!=='declined') toast('Download did not start'); } return; }
-  try{ await navigator.clipboard.writeText(csv); toast('CSV copied to the clipboard'); }catch{ toast('Download is not available in this view'); }
+  try{ const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'})),download:filename}); document.body.append(a); a.click(); a.remove(); toast('Excel file (CSV) downloaded'); }
+  catch{ try{ await navigator.clipboard.writeText(csv); toast('CSV copied to the clipboard'); }catch{ toast('Download is not available here'); } }
 }
 
 /* ---------- static bindings ---------- */
@@ -842,6 +996,7 @@ function bindStatic(){
   $('#btnNew').addEventListener('click',()=>openForm());
   $('#btnSettings').addEventListener('click',openSettings);
   $('#btnExport').addEventListener('click',exportCsv);
+  $('#btnSignOut').addEventListener('click',async()=>{ if(sb) await sb.auth.signOut(); location.reload(); });
   $('#pClose').addEventListener('click',closePanel);
   $('#scrim').addEventListener('click',closePanel);
   document.addEventListener('keydown',e=>{

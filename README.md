@@ -1,52 +1,70 @@
 # Bug Reporter
 
-A single-page bug tracker for QA and developers. QA files bugs under a module with severity, steps, expected/actual and screenshots; developers move each bug through **New → In progress → Ready to retest → Closed** (or Reopened / Not a bug), with a notes timeline on every bug.
+A single-page bug tracker for QA and developers. QA files bugs under a module with severity, steps, expected/actual
+and screenshots. Developers move each bug through **New → In progress → Ready to retest → Closed** (or Reopened / Not
+a bug), and every bug has a notes timeline.
 
-## Two ways to run it
+**Live page:** https://kalyansdomain.github.io/BugReporter/ (GitHub Pages, served from `index.html` on `main`).
+It works on any phone or PC. Testers sign in with the email and password the project owner gives them.
 
-| Mode | How | Storage |
-|---|---|---|
-| **Claude artifact (shared)** | Publish `src/bugreporter.html` as a Claude artifact with the capabilities below | Shared database: everyone with access sees one list live; Claude can read and update bugs |
-| **Standalone** | Open `index.html` in a browser (or host it anywhere) | This browser only (localStorage) — for demos or a single tester |
+## Where the data lives
 
-The page detects which one it is in; no code changes needed.
+The page itself is static. Bugs, history and screenshots are stored in a **Supabase** project (`bug-reporter`,
+region ap-south-1). Supabase provides hosted PostgreSQL, logins and file storage.
 
-### Artifact capabilities
+| What | Where |
+|---|---|
+| Projects (name, ID prefix, modules, header links) | table `projects` |
+| Who may use a project, and their role | table `members` (`tester` or `admin`) |
+| Bugs, with a `log` history per bug | table `bugs` |
+| Screenshots | private storage bucket `shots`, path `<project>/<file>` |
 
-```json
-{
-  "db": { "rules": [
-    { "path": "",     "read": "view", "write": "interact" },
-    { "path": "meta", "read": "view", "write": "admin" }
-  ]},
-  "user": { "scopes": ["profile"] },
-  "assets": { "upload": "interact" },
-  "downloads": true,
-  "ui": { "claims": "all" }
-}
-```
+`supabase/schema.sql` creates all of it and is safe to re-run.
 
-- Contributors (QA) can report, edit their own reports, add notes and change status.
-- Only Editors/Owner can change the project setup and delete bugs.
-- Trust model: the database rules work per path and level, not per field or per author. So anyone who can write `bugs` (every Contributor) is trusted not to edit or delete other people's bugs or rewrite the activity log. The page only offers those actions to the reporter or an admin, but it cannot enforce that. `meta/project` is protected on the server (admin only). Share it only with your own QA team.
-- Share with QA as **Contributor**. People outside your organization get read-only access unless invited by email as **Editor**.
+### Rules (enforced in the database, not only in the page)
 
-## Set up for a new project
+- Only members of a project can see its bugs, project set-up and screenshots. Anonymous visitors see nothing.
+- Public sign-up is off. Logins are created by the owner with `supabase/admin.sh`.
+- Any member can report bugs, add notes and change status. Only the reporter or an admin can edit a report.
+  Only admins can delete bugs or change the project set-up.
+- Bug numbers, reporter, times and history entries are set by the database. A browser cannot fake who did
+  something or when, and it cannot remove earlier history.
+- The key inside the page is Supabase's *publishable* key. It is meant to be public and can only do what the
+  rules above allow. The secret key never goes in the page or the repo; the owner keeps it in the macOS Keychain.
 
-Open the page as the owner → **Project** button:
+## Several projects
 
-- **Project name** and **Bug ID prefix** (e.g. `ALK` → `ALK-001`)
-- **Modules**, one per line as `Group: Module` (groups become headings, e.g. `Web portal: Sales Invoices`, `Mobile app: Collection`)
-- **Header links**, one per line as `Label | https://…` (no passwords — everyone with access can read the page)
+One database serves many projects. Open the page with `?p=<project-id>`, for example
+`https://kalyansdomain.github.io/BugReporter/?p=alokozay`. Without `?p=`, it opens `alokozay`.
 
-Or seed it directly: document `meta/project` = `{ name, prefix, modules: [{group, name}], links: [{label, url}] }`.
+To add a project, insert a row into `projects` (id, name, prefix, modules, links), then add its members.
 
-## Data model
+## Owner tools (`supabase/`)
 
-`bugs/<id>`: `no, title, module, platform, severity (critical|high|medium|low), status (new|progress|reopened|retest|closed|notbug), steps, expected, actual, build, login, shots[], reporterId, createdAt, updatedAt, fixedIn?, log[] ({at, by, type: created|status|note|edit, from?, to?, text?})`
+| Script | Use |
+|---|---|
+| `admin.sh add <project> <email> [tester\|admin]` | Create a login (prints a first password once) and add it to a project |
+| `admin.sh remove <project> <email>` | Remove someone from a project |
+| `bugs.sh list [project]` | Open bugs, most severe first |
+| `bugs.sh show <project> <no>` | One bug with its full history |
+| `bugs.sh status <project> <no> <status> "<note>" [fixed_in]` | Developer status update (e.g. `retest` with the fix build) |
+| `bugs.sh note <project> <no> "<note>"` | Add a note |
 
-A developer (or Claude) updates a bug by setting `status`, `updatedAt` and appending to `log` (use `by: "claude"` for Claude's entries).
+They need the Supabase CLI login (`npx supabase login`, run in a normal Terminal) and the project's secret key in
+the Keychain (service `supabase-bugreporter-secret`).
+
+## Bugs saved before the shared storage existed
+
+Earlier versions of this page saved bugs only in the tester's browser. When a tester signs in on the same browser,
+the page offers **"Send N to the shared tracker"**. That moves those bugs, with their screenshots and notes, into
+the shared list once.
+
+## Standalone mode
+
+If the page cannot reach Supabase (for example, opened from a file with no network), it falls back to saving in
+that browser only, and shows a red "Not shared" warning.
 
 ## Build
 
-`./build.sh` regenerates `index.html` from `src/bugreporter.html`.
+`src/bugreporter.html` is the source. `build.sh` wraps it into `index.html` (the page GitHub Pages serves).
+Run `./build.sh` after changing the source, then commit both files.
