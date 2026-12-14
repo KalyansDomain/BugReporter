@@ -207,7 +207,7 @@ select.sel{height:32px;border:1px solid var(--line);border-radius:7px;background
   .row .t{grid-area:t}.row .id{grid-area:id}.row .svc{grid-area:sv;justify-self:end}.row .stc{grid-area:st;justify-self:end}.row .age{display:none}
   .two,.ea{grid-template-columns:1fr}
 }
-.form.login{max-width:420px;margin:24px auto;padding:20px;border:1px solid var(--line,#ddd);border-radius:12px}.form.login h3{margin:0}.row-btns{display:flex;gap:8px;justify-content:flex-end}
+.form.login{max-width:420px;margin:24px auto;padding:20px;border:1px solid var(--line,#ddd);border-radius:12px}.form.login h3{margin:0}.who{font-size:12.5px;color:var(--muted)}.agents pre{white-space:pre-wrap;word-break:break-all;background:var(--sunk);padding:10px;border-radius:8px;font-size:12px}.row-btns{display:flex;gap:8px;justify-content:flex-end}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 
@@ -224,6 +224,8 @@ select.sel{height:32px;border:1px solid var(--line);border-radius:7px;background
       <div class="tools">
         <button class="btn ghost" id="btnExport" hidden title="Download all bugs as a CSV file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</button>
         <button class="btn ghost" id="btnSettings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Project</button>
+        <span class="who" id="who"></span>
+        <button class="btn ghost" id="btnAgents" title="How AI agents read and add bugs">For AI agents</button>
         <button class="btn ghost" id="btnSignOut" hidden>Sign out</button>
         <button class="btn primary" id="btnNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Report a bug</button>
       </div>
@@ -340,7 +342,7 @@ const code = b => `${S.project.prefix||'BUG'}-${String(b.no||0).padStart(3,'0')}
 const safeUrl = u => (typeof u==='string' && /^https:\/\//i.test(u)) ? u : null;
 const blobUrl = id => (typeof id==='string' && /^[A-Za-z0-9_-]+$/.test(id)) ? '/_blob/'+id : null;
 const RASTER=/^image\/(png|jpe?g|gif|webp)$/i;
-function shotSrc(s){ if(!s) return null; if(s.path){ if(signed[s.path]) return signed[s.path]; wantSigned(s.path); return null; } if(s.data) return /^data:image\/(png|jpe?g|gif|webp);/i.test(s.data) ? s.data : null; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
+function shotSrc(s){ if(!s) return null; if(s.path){ return /^[a-z0-9-]+\/[A-Za-z0-9._-]+$/.test(s.path) ? `${CONFIG.supabaseUrl}/storage/v1/object/public/shots/${s.path}` : null; } if(s.data) return /^data:image\/(png|jpe?g|gif|webp);/i.test(s.data) ? s.data : null; if(s.url && (/^\/_blob\//.test(s.url))) return s.url; return blobUrl(s.id); }
 function nameOf(uid){ if(!uid) return 'Someone'; if(/@/.test(uid)) return uid===S.me ? 'You' : uid.split('@')[0]; if(uid==='claude') return 'Claude (dev)'; if(uid==='local') return 'You'; if(uid===S.me) return (S.names[uid]||'You'); return S.names[uid]||'Someone'; }
 function toast(msg){
   const t=el('div',{class:'toast',role:'status',text:msg}); $('#toasts').append(t);
@@ -438,6 +440,47 @@ function supaAdapter(projectId){
     },
   };
 }
+/* email-only access (testers and AI agents): every call names the person by email; the database checks the email */
+const EMAIL_KEY='bugreporter:email';
+async function rpc(fn, args){
+  const r = await sb.rpc(fn, args);
+  if(r.error) throw sbErr(r.error);
+  return r.data;
+}
+function rpcAdapter(projectId, email){
+  const rows = new Map(); let onB=null, last=null, timer=null;
+  const push = () => onB && onB([...rows.entries()].map(([id,data])=>({id,data})), false);
+  const put = r => { rows.set(r.id, toBug(r)); if(!last || r.updated_at>last) last=r.updated_at; };
+  const base = {p_project:projectId, p_email:email};
+  const byNo = id => (rows.get(id)||{}).no;
+  async function poll(){ try{ const d=await rpc('br_bugs',{...base,p_since:last}); if(d.length){ d.forEach(put); push(); } }catch{} }
+  return {
+    kind:'db',
+    async start(onProject,onBugs,onError){
+      onB=onBugs;
+      try{ onProject(await rpc('br_project',base), false); (await rpc('br_bugs',base)).forEach(put); push(); }
+      catch(e){ return onError(e.code==='denied'?{code:'notmember'}:e); }
+      timer=setInterval(poll, 15000);
+      document.addEventListener('visibilitychange',()=>{ if(!document.hidden) poll(); });
+    },
+    async createBug(id,d){
+      const r=await rpc('br_report',{...base,p_id:id,p_title:d.title,p_module:d.module,p_steps:d.steps,p_actual:d.actual,p_expected:d.expected||null,
+        p_severity:d.severity||'medium',p_platform:d.platform||null,p_build:d.build||null,p_login:d.login||null,p_shots:d.shots||[],p_created_at:d.createdAt||null});
+      put(r); push(); return toBug(r);
+    },
+    async patchBug(id,patch){
+      const no=byNo(id); const prev=rows.get(id)||{}; const added=(patch.log||[]).slice((prev.log||[]).length);
+      let r=null;
+      const fields={}; for(const k of ['title','module','platform','severity','steps','expected','actual','build','login','shots']) if(k in patch) fields[k]=patch[k];
+      if(Object.keys(fields).length) r=await rpc('br_edit',{...base,p_no:no,p_fields:fields});
+      if(patch.status && patch.status!==prev.status){ const st=added.find(e=>e.type==='status'); r=await rpc('br_status',{...base,p_no:no,p_status:patch.status,p_note:(st&&st.text)||null}); }
+      for(const e of added) if(e.type==='note' && e.text) r=await rpc('br_note',{...base,p_no:no,p_note:e.text});
+      if(r){ put(r); push(); }
+    },
+    async deleteBug(){ throw Object.assign(new Error('admin only'),{code:'denied'}); },
+    async saveProject(){ throw Object.assign(new Error('admin only'),{code:'denied'}); },
+  };
+}
 async function uploadShot(file){
   const ext = (file.type.split('/')[1]||'png').replace('jpeg','jpg');
   const path = `${CONFIG.project}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}.${ext}`;
@@ -461,27 +504,29 @@ function wantSigned(path){
 /* ---------- sign in ---------- */
 function renderLogin(){
   const list=$('#list');
-  const email=el('input',{type:'email',id:'lgEmail',autocomplete:'username',placeholder:'you@company.com',required:true});
-  const pw=el('input',{type:'password',id:'lgPw',autocomplete:'current-password',placeholder:'Password',required:true});
+  const email=el('input',{type:'email',id:'lgEmail',autocomplete:'email',placeholder:'you@winitsoftware.com',required:true,value:store.get(EMAIL_KEY)||''});
+  const pw=el('input',{type:'password',id:'lgPw',autocomplete:'current-password',placeholder:'Admin password'});
+  const pwField=el('div',{class:'field',hidden:true},el('label',{for:'lgPw',text:'Admin password'}),pw);
   const err=el('div',{class:'err',role:'alert'});
-  const go=el('button',{class:'btn primary',type:'submit'},'Sign in');
-  const forgot=el('button',{class:'btn ghost',type:'button'},'Forgot password');
+  const go=el('button',{class:'btn primary',type:'submit'},'Continue');
+  const adm=el('button',{class:'btn ghost',type:'button'},'Admin sign in');
   const form=el('form',{class:'form login'},
-    el('h3',{text:'Sign in to report bugs'}),
-    el('p',{class:'hint',text:'Use the email and password the project owner gave you. You stay signed in on this device.'}),
+    el('h3',{text:'Enter your email to continue'}),
+    el('p',{class:'hint',text:'No password needed. Your email is shown as the reporter on the bugs and notes you add. This device remembers it.'}),
     el('div',{class:'field'},el('label',{for:'lgEmail',text:'Email'}),email),
-    el('div',{class:'field'},el('label',{for:'lgPw',text:'Password'}),pw),
-    err, el('div',{class:'row-btns'},forgot,go));
+    pwField, err, el('div',{class:'row-btns'},adm,go));
+  adm.addEventListener('click',()=>{ pwField.hidden=!pwField.hidden; adm.textContent=pwField.hidden?'Admin sign in':'No password (tester)'; if(!pwField.hidden) pw.focus(); });
   form.addEventListener('submit',async e=>{
-    e.preventDefault(); err.textContent=''; go.disabled=true; go.textContent='Signing in…';
-    const r = await sb.auth.signInWithPassword({email:email.value.trim(), password:pw.value});
-    if(r.error){ err.textContent = /invalid/i.test(r.error.message) ? 'Email or password is wrong.' : r.error.message; go.disabled=false; go.textContent='Sign in'; return; }
-    location.reload();
-  });
-  forgot.addEventListener('click',async()=>{
-    if(!email.value.trim()){ err.textContent='Type your email first.'; email.focus(); return; }
-    const r = await sb.auth.resetPasswordForEmail(email.value.trim(), {redirectTo: location.origin + location.pathname + location.search});
-    err.textContent = r.error ? r.error.message : 'If that email has an account, a reset link is on its way.';
+    e.preventDefault(); err.textContent=''; const em=email.value.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(em)){ err.textContent='Type a valid email address.'; email.focus(); return; }
+    go.disabled=true; go.textContent='Checking…';
+    if(!pwField.hidden){
+      const r = await sb.auth.signInWithPassword({email:em, password:pw.value});
+      if(r.error){ err.textContent = /invalid/i.test(r.error.message) ? 'Email or password is wrong.' : r.error.message; go.disabled=false; go.textContent='Continue'; return; }
+      location.reload(); return;
+    }
+    try{ await rpc('br_project',{p_project:CONFIG.project,p_email:em}); store.set(EMAIL_KEY,em); location.reload(); }
+    catch(x){ err.textContent = x.code==='denied' ? 'This email is not allowed on this project. Use your company email, or ask the project owner to add you.' : 'Could not reach the tracker. Check your connection.'; go.disabled=false; go.textContent='Continue'; }
   });
   list.replaceChildren(form);
   setTimeout(()=>email.focus(),50);
@@ -541,19 +586,21 @@ async function boot(){
   }
   sb = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true}});
   sb.auth.onAuthStateChange(ev=>{ if(ev==='PASSWORD_RECOVERY') askNewPassword(); });
-  const {data:{session}} = await sb.auth.getSession();
-  if(!session){ S.mode='login'; S.loaded=true; S.canWrite=false; renderAll(); return; }
-  S.me = (session.user.email||'').toLowerCase();
-  $('#btnSignOut').hidden=false; $('#btnSignOut').title='Signed in as '+S.me;
-  const m = await sb.from('members').select('role').eq('project_id',CONFIG.project).eq('email',S.me).maybeSingle();
-  if(!m.data){ S.mode='notmember'; S.loaded=true; S.canWrite=false; renderAll(); return; }
-  S.canWrite=true; S.canAdmin = m.data.role==='admin';
   const loadTimer = setTimeout(()=>{ if(!S.loaded){ S.mode='slow'; renderNotices(); } },10000);
-  S.mode='db';
-  startWith(supaAdapter(CONFIG.project), ()=>clearTimeout(loadTimer));
-  renderAll();
+  const {data:{session}} = await sb.auth.getSession();
+  if(session){   // admin with a password
+    S.me = (session.user.email||'').toLowerCase();
+    const m = await sb.from('members').select('role').eq('project_id',CONFIG.project).eq('email',S.me).maybeSingle();
+    if(!m.data){ clearTimeout(loadTimer); S.mode='notmember'; S.loaded=true; S.canWrite=false; showWho(); renderAll(); return; }
+    S.canWrite=true; S.canAdmin = m.data.role==='admin'; S.mode='db'; showWho();
+    startWith(supaAdapter(CONFIG.project), ()=>clearTimeout(loadTimer)); renderAll(); return;
+  }
+  const em = store.get(EMAIL_KEY);
+  if(!em){ clearTimeout(loadTimer); S.mode='login'; S.loaded=true; S.canWrite=false; renderAll(); return; }
+  S.me=em; S.canWrite=true; S.canAdmin=false; S.mode='db'; showWho();
+  startWith(rpcAdapter(CONFIG.project, em), ()=>clearTimeout(loadTimer)); renderAll();
 }
-
+function showWho(){ const b=$('#btnSignOut'); b.hidden=false; b.textContent='Sign out'; b.title='Signed in as '+S.me; const w=$('#who'); if(w) w.textContent=S.me; }
 function startWith(adapter, onFirst){
   api = adapter;
   api.start(
@@ -683,7 +730,7 @@ function renderNotices(){
     nodb:['warn','Sign in to claude.ai to see and report bugs. This page saves bugs to a shared list that needs a signed-in account.'],
     error:['warn','The bug list stopped updating. Reload the page to reconnect.'],
     revoked:['warn','Your access to this tracker changed. Reload the page, or ask the owner for access.'],
-    login:['','Sign in with the email and password the project owner gave you.'],
+    login:['','Enter your email to see and report bugs.'],
     notmember:['warn','You are signed in, but this login is not on the tester list for this project. Ask the project owner to add you.'],
     local:['warn', 'Not shared: bugs entered on this page are saved in THIS browser only, and nobody else can see them. Use your team\'s claude.ai tracker link instead. Already entered bugs here? Press Export (it copies them) and send them to the team.'],
   }[S.mode];
@@ -979,6 +1026,37 @@ function openSettings(){
   showPanel();
 }
 
+/* ---------- instructions for AI agents ---------- */
+function openAgents(){
+  S.panelMode='agents'; S.openId=null;
+  const U=CONFIG.supabaseUrl+'/rest/v1/rpc/', K=CONFIG.supabaseKey, P=CONFIG.project;
+  const H=`-H "apikey: ${K}" -H "Content-Type: application/json"`;
+  const txt=`Bug tracker API (project "${P}"). Send every call as POST with JSON. Identify yourself with the email of the person you work for.
+
+Headers:  apikey: ${K}
+          Content-Type: application/json
+
+List bugs:
+curl -s -X POST ${U}br_bugs ${H} -d '{"p_project":"${P}","p_email":"you@winitsoftware.com"}'
+
+Report a bug (title, module, steps, actual are required; severity: critical|high|medium|low):
+curl -s -X POST ${U}br_report ${H} -d '{"p_project":"${P}","p_email":"you@winitsoftware.com","p_title":"…","p_module":"Web portal: Sales Invoices","p_steps":"1. …","p_actual":"…","p_expected":"…","p_severity":"high","p_platform":"Web portal","p_build":"App build 20"}'
+
+Add a note:      POST ${U}br_note    {"p_project":"${P}","p_email":"…","p_no":12,"p_note":"…"}
+Change status:   POST ${U}br_status  {"p_project":"${P}","p_email":"…","p_no":12,"p_status":"closed","p_note":"retested OK"}
+                 status: new | progress | reopened | retest | closed | notbug
+Edit your report: POST ${U}br_edit   {"p_project":"${P}","p_email":"…","p_no":12,"p_fields":{"actual":"…"}}
+Project set-up (modules to use): POST ${U}br_project {"p_project":"${P}","p_email":"…"}
+
+Modules: ${S.project.modules.map(m=>m.group+': '+m.name).join(' | ')}`;
+  $('#pKicker').replaceChildren(el('span',{text:'For AI agents and scripts'}));
+  $('#pTitle').textContent='Read and add bugs over the API';
+  const pre=el('pre',{text:txt});
+  $('#pBody').replaceChildren(el('div',{class:'agents'},el('p',{class:'hint',text:'Give this to your AI agent. No password is needed; the email decides who reported what.'}),pre));
+  $('#pFoot').replaceChildren(el('button',{class:'btn',type:'button',onclick:async()=>{ try{ await navigator.clipboard.writeText(txt); toast('Copied'); }catch{ toast('Select the text and copy it'); } }},'Copy'), el('button',{class:'btn primary',type:'button',onclick:closePanel},'Close'));
+  showPanel();
+}
+
 /* ---------- export ---------- */
 async function exportCsv(){
   const cols=['ID','Title','Module','Where','Severity','Status','Reported by','Reported','Updated','Build','Tested as','Steps','Expected','Actual','Last note'];
@@ -996,7 +1074,8 @@ function bindStatic(){
   $('#btnNew').addEventListener('click',()=>openForm());
   $('#btnSettings').addEventListener('click',openSettings);
   $('#btnExport').addEventListener('click',exportCsv);
-  $('#btnSignOut').addEventListener('click',async()=>{ if(sb) await sb.auth.signOut(); location.reload(); });
+  $('#btnSignOut').addEventListener('click',async()=>{ store.set(EMAIL_KEY,null); if(sb) await sb.auth.signOut(); location.reload(); });
+  $('#btnAgents').addEventListener('click',openAgents);
   $('#pClose').addEventListener('click',closePanel);
   $('#scrim').addEventListener('click',closePanel);
   document.addEventListener('keydown',e=>{
