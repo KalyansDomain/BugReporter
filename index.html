@@ -535,7 +535,7 @@ function renderNotices(){
     nodb:['warn','Sign in to claude.ai to see and report bugs. This page saves bugs to a shared list that needs a signed-in account.'],
     error:['warn','The bug list stopped updating. Reload the page to reconnect.'],
     revoked:['warn','Your access to this tracker changed. Reload the page, or ask the owner for access.'],
-    local:['', 'Standalone mode: bugs are saved in this browser only. Publish it as a Claude artifact to share one list with your team.'],
+    local:['warn', 'Not shared: bugs entered on this page are saved in THIS browser only, and nobody else can see them. Use your team\'s claude.ai tracker link instead. Already entered bugs here? Press Export (it copies them) and send them to the team.'],
   }[S.mode];
   if(msg) n.append(el('div',{class:'notice '+msg[0],text:msg[1]}));
   else if(S.mode==='db' && !S.canWrite) n.append(el('div',{class:'notice',text:'You can read this tracker. To report bugs, ask the owner to give you Contributor access.'}));
